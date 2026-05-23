@@ -38,84 +38,74 @@ constexpr size_t MIN_STRING_LEN = 1;
 constexpr size_t INITIAL_OFFSET = 0;
 constexpr int FUZZER_SUCCESS = 0;
 
+void ExtractBasicFields(StatsUtils::StatsData& statsData, const uint8_t* data, size_t size, size_t& offset)
+{
+    uint8_t statsTypeRaw = data[offset++];
+    statsData.type = static_cast<StatsUtils::StatsType>(statsTypeRaw % STATS_TYPE_MOD);
+    if (offset < size) {
+        statsData.state = static_cast<StatsUtils::StatsState>(data[offset++] % STATS_STATE_MOD);
+    }
+    if (offset + INT32_BYTES <= size) {
+        statsData.uid = *reinterpret_cast<const int32_t*>(&data[offset]);
+        offset += INT32_BYTES;
+    }
+    if (offset + INT32_BYTES <= size) {
+        statsData.pid = *reinterpret_cast<const int32_t*>(&data[offset]);
+        offset += INT32_BYTES;
+    }
+}
+
+void ExtractTimeFields(StatsUtils::StatsData& statsData, const uint8_t* data, size_t size, size_t& offset)
+{
+    if (offset + INT16_BYTES <= size) {
+        statsData.level = *reinterpret_cast<const int16_t*>(&data[offset]);
+        offset += INT16_BYTES;
+    }
+    if (offset + INT64_BYTES <= size) {
+        statsData.time = *reinterpret_cast<const int64_t*>(&data[offset]);
+        offset += INT64_BYTES;
+    }
+    if (offset + INT64_BYTES <= size) {
+        statsData.traffic = *reinterpret_cast<const int64_t*>(&data[offset]);
+        offset += INT64_BYTES;
+    }
+}
+
+void ExtractEventFields(StatsUtils::StatsData& statsData, const uint8_t* data, size_t size, size_t& offset)
+{
+    if (offset + INT32_BYTES <= size) {
+        statsData.eventDataType = *reinterpret_cast<const int32_t*>(&data[offset]);
+        offset += INT32_BYTES;
+    }
+    if (offset + INT32_BYTES <= size) {
+        statsData.eventDataExtra = *reinterpret_cast<const int32_t*>(&data[offset]);
+        offset += INT32_BYTES;
+    }
+    if (offset < size) {
+        size_t deviceIdLen = data[offset++] % MAX_DEVICE_ID_LEN;
+        if (offset + deviceIdLen <= size && deviceIdLen >= MIN_STRING_LEN) {
+            statsData.deviceId = std::string(reinterpret_cast<const char*>(&data[offset]), deviceIdLen);
+            offset += deviceIdLen;
+        }
+    }
+    if (offset < size) {
+        size_t eventNameLen = data[offset++] % MAX_EVENT_NAME_LEN;
+        if (offset + eventNameLen <= size && eventNameLen >= MIN_STRING_LEN) {
+            statsData.eventDataName = std::string(reinterpret_cast<const char*>(&data[offset]), eventNameLen);
+            offset += eventNameLen;
+        }
+    }
+}
+
 StatsUtils::StatsData BuildStatsData(const uint8_t* data, size_t size, size_t& offset)
 {
     StatsUtils::StatsData statsData;
     if (offset + INT32_BYTES > size) {
         return statsData;
     }
-
-    // Extract StatsType
-    uint8_t statsTypeRaw = data[offset++];
-    statsData.type = static_cast<StatsUtils::StatsType>(statsTypeRaw % STATS_TYPE_MOD);
-
-    // Extract StatsState
-    if (offset < size) {
-        uint8_t stateRaw = data[offset++];
-        statsData.state = static_cast<StatsUtils::StatsState>(stateRaw % STATS_STATE_MOD);
-    }
-
-    // Extract uid
-    if (offset + INT32_BYTES <= size) {
-        statsData.uid = *reinterpret_cast<const int32_t*>(&data[offset]);
-        offset += INT32_BYTES;
-    }
-
-    // Extract pid
-    if (offset + INT32_BYTES <= size) {
-        statsData.pid = *reinterpret_cast<const int32_t*>(&data[offset]);
-        offset += INT32_BYTES;
-    }
-
-    // Extract level
-    if (offset + INT16_BYTES <= size) {
-        statsData.level = *reinterpret_cast<const int16_t*>(&data[offset]);
-        offset += INT16_BYTES;
-    }
-
-    // Extract time
-    if (offset + INT64_BYTES <= size) {
-        statsData.time = *reinterpret_cast<const int64_t*>(&data[offset]);
-        offset += INT64_BYTES;
-    }
-
-    // Extract traffic
-    if (offset + INT64_BYTES <= size) {
-        statsData.traffic = *reinterpret_cast<const int64_t*>(&data[offset]);
-        offset += INT64_BYTES;
-    }
-
-    // Extract event data type and extra
-    if (offset + INT32_BYTES <= size) {
-        statsData.eventDataType = *reinterpret_cast<const int32_t*>(&data[offset]);
-        offset += INT32_BYTES;
-    }
-
-    if (offset + INT32_BYTES <= size) {
-        statsData.eventDataExtra = *reinterpret_cast<const int32_t*>(&data[offset]);
-        offset += INT32_BYTES;
-    }
-
-    // Extract deviceId string
-    if (offset < size) {
-        size_t deviceIdLen = data[offset] % MAX_DEVICE_ID_LEN;
-        offset++;
-        if (offset + deviceIdLen <= size && deviceIdLen >= MIN_STRING_LEN) {
-            statsData.deviceId = std::string(reinterpret_cast<const char*>(&data[offset]), deviceIdLen);
-            offset += deviceIdLen;
-        }
-    }
-
-    // Extract eventDataName string
-    if (offset < size) {
-        size_t eventNameLen = data[offset] % MAX_EVENT_NAME_LEN;
-        offset++;
-        if (offset + eventNameLen <= size && eventNameLen >= MIN_STRING_LEN) {
-            statsData.eventDataName = std::string(reinterpret_cast<const char*>(&data[offset]), eventNameLen);
-            offset += eventNameLen;
-        }
-    }
-
+    ExtractBasicFields(statsData, data, size, offset);
+    ExtractTimeFields(statsData, data, size, offset);
+    ExtractEventFields(statsData, data, size, offset);
     return statsData;
 }
 

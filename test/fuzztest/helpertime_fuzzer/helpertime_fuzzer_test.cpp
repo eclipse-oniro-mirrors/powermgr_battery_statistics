@@ -145,23 +145,23 @@ void TestStaticHelperMethods(const uint8_t* data, size_t size)
 
 void TestMultipleTimersAndCounters(const uint8_t* data, size_t size)
 {
-    constexpr size_t MAX_TIMERS = 5;
-    constexpr size_t MAX_COUNTERS = 5;
+    constexpr size_t maxTimers = 5;
+    constexpr size_t maxCounters = 5;
 
     std::vector<std::shared_ptr<StatsHelper::ActiveTimer>> timers;
     std::vector<std::shared_ptr<StatsHelper::Counter>> counters;
 
-    for (size_t i = LOOP_START_INDEX; i < MAX_TIMERS; i++) {
+    for (size_t i = LOOP_START_INDEX; i < maxTimers; i++) {
         timers.push_back(std::make_shared<StatsHelper::ActiveTimer>());
     }
 
-    for (size_t i = LOOP_START_INDEX; i < MAX_COUNTERS; i++) {
+    for (size_t i = LOOP_START_INDEX; i < maxCounters; i++) {
         counters.push_back(std::make_shared<StatsHelper::Counter>());
     }
 
     size_t offset = INITIAL_OFFSET;
     while (offset < size) {
-        uint8_t timerIdx = data[offset++] % MAX_TIMERS;
+        uint8_t timerIdx = data[offset++] % maxTimers;
         if (offset < size) {
             uint8_t op = data[offset++] % TIMER_OPERATION_MOD;
             if (op == OP_START) {
@@ -174,7 +174,7 @@ void TestMultipleTimersAndCounters(const uint8_t* data, size_t size)
         }
 
         if (offset < size) {
-            uint8_t counterIdx = data[offset++] % MAX_COUNTERS;
+            uint8_t counterIdx = data[offset++] % maxCounters;
             if (offset + INT64_BYTES <= size) {
                 int64_t count = *reinterpret_cast<const int64_t*>(&data[offset]);
                 offset += INT64_BYTES;

@@ -176,6 +176,33 @@ public:
     }
 
 private:
+    void DispatchAppStatsOps(uint8_t operation, const uint8_t* data, size_t size, size_t& offset)
+    {
+        if (offset + INT32_BYTES > size) {
+            return;
+        }
+        int32_t uid = *reinterpret_cast<const int32_t*>(&data[offset]);
+        offset += INT32_BYTES;
+        if (operation == IPC_GET_APP_STATS_MAH) {
+            TestGetAppStatsMahIpc(service_, uid);
+        } else {
+            TestGetAppStatsPercentIpc(service_, uid);
+        }
+    }
+
+    void DispatchPartStatsOps(uint8_t operation, const uint8_t* data, size_t size, size_t& offset)
+    {
+        if (offset >= size) {
+            return;
+        }
+        int32_t type = data[offset++] % CONSUMPTION_TYPE_MOD;
+        if (operation == IPC_GET_PART_STATS_MAH) {
+            TestGetPartStatsMahIpc(service_, type);
+        } else {
+            TestGetPartStatsPercentIpc(service_, type);
+        }
+    }
+
     void DispatchOperation(uint8_t operation, const uint8_t* data, size_t size, size_t& offset)
     {
         switch (operation) {
@@ -183,30 +210,12 @@ private:
                 TestGetBatteryStatsIpc(service_);
                 break;
             case IPC_GET_APP_STATS_MAH:
-                if (offset + INT32_BYTES <= size) {
-                    int32_t uid = *reinterpret_cast<const int32_t*>(&data[offset]);
-                    offset += INT32_BYTES;
-                    TestGetAppStatsMahIpc(service_, uid);
-                }
-                break;
             case IPC_GET_APP_STATS_PERCENT:
-                if (offset + INT32_BYTES <= size) {
-                    int32_t uid = *reinterpret_cast<const int32_t*>(&data[offset]);
-                    offset += INT32_BYTES;
-                    TestGetAppStatsPercentIpc(service_, uid);
-                }
+                DispatchAppStatsOps(operation, data, size, offset);
                 break;
             case IPC_GET_PART_STATS_MAH:
-                if (offset < size) {
-                    int32_t type = data[offset++] % CONSUMPTION_TYPE_MOD;
-                    TestGetPartStatsMahIpc(service_, type);
-                }
-                break;
             case IPC_GET_PART_STATS_PERCENT:
-                if (offset < size) {
-                    int32_t type = data[offset++] % CONSUMPTION_TYPE_MOD;
-                    TestGetPartStatsPercentIpc(service_, type);
-                }
+                DispatchPartStatsOps(operation, data, size, offset);
                 break;
             case IPC_GET_TIME_AND_DATA:
                 DispatchTimeAndDataOps(data, size, offset);
