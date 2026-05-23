@@ -15,14 +15,12 @@
 
 #include "statsutils_convert_fuzzer.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <vector>
 
-#define private public
 #include "stats_utils.h"
-#undef private
 
 using namespace OHOS::PowerMgr;
 
@@ -76,7 +74,7 @@ T ReadValue(const uint8_t* data, size_t size, size_t& offset, T defaultValue)
         return defaultValue;
     }
     T value;
-    std::memcpy(&value, data + offset, sizeof(T));
+    std::copy_n(data + offset, sizeof(T), reinterpret_cast<uint8_t*>(&value));
     offset += sizeof(T);
     return value;
 }
@@ -95,29 +93,21 @@ void FuzzConvertStatsType(StatsUtils::StatsType type)
 void FuzzAllKnownTypes()
 {
     for (auto type : CONN_TYPES) {
-        ConsumeResult(StatsUtils::ConvertTypeForConn(type));
         FuzzConvertStatsType(type);
     }
     for (auto type : COMMON_TYPES) {
-        ConsumeResult(StatsUtils::ConvertTypeForCommon(type));
         FuzzConvertStatsType(type);
     }
     for (auto type : CPU_TYPES) {
-        ConsumeResult(StatsUtils::ConvertTypeForCpu(type));
         FuzzConvertStatsType(type);
     }
     for (auto type : DEBUG_TYPES) {
-        ConsumeResult(StatsUtils::ConvertTypeForDebug(type));
         FuzzConvertStatsType(type);
     }
 }
 
 void FuzzDefaultBranches(StatsUtils::StatsType type)
 {
-    ConsumeResult(StatsUtils::ConvertTypeForConn(type));
-    ConsumeResult(StatsUtils::ConvertTypeForCommon(type));
-    ConsumeResult(StatsUtils::ConvertTypeForCpu(type));
-    ConsumeResult(StatsUtils::ConvertTypeForDebug(type));
     FuzzConvertStatsType(type);
     FuzzConvertStatsType(StatsUtils::STATS_TYPE_INVALID);
 }

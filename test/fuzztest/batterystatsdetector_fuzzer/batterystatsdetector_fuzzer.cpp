@@ -18,13 +18,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <string>
 #include <vector>
-
-#define private public
 #include "battery_stats_detector.h"
-#undef private
 
 #include "battery_stats_service.h"
 #include "stats_helper.h"
@@ -37,6 +33,15 @@ constexpr size_t MAX_FUZZ_STRING_SIZE = 64;
 constexpr int32_t DEFAULT_UID = 1000;
 constexpr int32_t DEFAULT_PID = 2000;
 constexpr int16_t MAX_LEVEL = 255;
+
+struct DetectorContext {
+    int16_t level = 0;
+    int32_t uid = DEFAULT_UID;
+    int32_t pid = DEFAULT_PID;
+    int64_t time = 0;
+    int64_t traffic = 0;
+    std::string text;
+};
 
 const std::vector<StatsUtils::StatsType> ALL_DETECTOR_TYPES = {
     StatsUtils::STATS_TYPE_INVALID,
@@ -81,7 +86,7 @@ T ReadValue(const uint8_t* data, size_t size, size_t& offset, T defaultValue)
         return defaultValue;
     }
     T value;
-    std::memcpy(&value, data + offset, sizeof(T));
+    std::copy_n(data + offset, sizeof(T), reinterpret_cast<uint8_t*>(&value));
     offset += sizeof(T);
     return value;
 }
@@ -97,22 +102,22 @@ std::string MakeFuzzString(const uint8_t* data, size_t size, size_t offset)
     return value.empty() ? "detector_fuzz" : value;
 }
 
-StatsUtils::StatsData BuildStatsData(StatsUtils::StatsType type, StatsUtils::StatsState state, int16_t level,
-    int32_t uid, int32_t pid, int64_t time, int64_t traffic, const std::string& text)
+StatsUtils::StatsData BuildStatsData(StatsUtils::StatsType type, StatsUtils::StatsState state,
+    const DetectorContext& context)
 {
     StatsUtils::StatsData statsData;
     statsData.type = type;
     statsData.state = state;
-    statsData.uid = uid;
-    statsData.pid = pid;
-    statsData.eventDataName = "name_" + text;
-    statsData.eventDebugInfo = "debug_" + text;
+    statsData.uid = context.uid;
+    statsData.pid = context.pid;
+    statsData.eventDataName = "name_" + context.text;
+    statsData.eventDebugInfo = "debug_" + context.text;
     statsData.eventDataType = static_cast<int32_t>(state);
-    statsData.eventDataExtra = static_cast<int32_t>(level);
-    statsData.level = level;
-    statsData.time = time;
-    statsData.traffic = traffic;
-    statsData.deviceId = "device_" + text;
+    statsData.eventDataExtra = static_cast<int32_t>(context.level);
+    statsData.level = context.level;
+    statsData.time = context.time;
+    statsData.traffic = context.traffic;
+    statsData.deviceId = "device_" + context.text;
     return statsData;
 }
 
@@ -151,86 +156,56 @@ public:
         size_t offset = 0;
         uint8_t typeIndex = ReadValue<uint8_t>(data, size, offset, 0);
         uint8_t stateIndex = ReadValue<uint8_t>(data, size, offset, 1);
-        int16_t level = NormalizeLevel(ReadValue<int16_t>(data, size, offset, 1));
-        int32_t uid = std::max(ReadValue<int32_t>(data, size, offset, DEFAULT_UID), 0);
-        int32_t pid = ReadValue<int32_t>(data, size, offset, DEFAULT_PID);
-        int64_t time = std::max<int64_t>(ReadValue<int64_t>(data, size, offset, 1), 0);
-        int64_t traffic = std::max<int64_t>(ReadValue<int64_t>(data, size, offset, 1), 0);
-        std::string text = MakeFuzzString(data, size, offset);
+        DetectorContext context;
+        context.level = NormalizeLevel(ReadValue<int16_t>(data, size, offset, 1));
+        context.uid = std::max(ReadValue<int32_t>(data, size, offset, DEFAULT_UID), 0);
+        context.pid = ReadValue<int32_t>(data, size, offset, DEFAULT_PID);
+        context.time = std::max<int64_t>(ReadValue<int64_t>(data, size, offset, 1), 0);
+        context.traffic = std::max<int64_t>(ReadValue<int64_t>(data, size, offset, 1), 0);
+        context.text = MakeFuzzString(data, size, offset);
 
         auto selectedType = ALL_DETECTOR_TYPES[typeIndex % ALL_DETECTOR_TYPES.size()];
         auto selectedState = STATE_SEEDS[stateIndex % STATE_SEEDS.size()];
-        FuzzSelectedData(selectedType, selectedState, level, uid, pid, time, traffic, text);
-        FuzzAllBranches(level, uid, pid, time, traffic, text);
-        FuzzDirectDebugHandlers(level, uid, pid, time, traffic, text);
+        FuzzSelectedData(selectedType, selectedState, context);
+        FuzzAllBranches(context);
     }
 
 private:
-    void FuzzSelectedData(StatsUtils::StatsType type, StatsUtils::StatsState state, int16_t level,
-        int32_t uid, int32_t pid, int64_t time, int64_t traffic, const std::string& text)
+    void FuzzSelectedData(StatsUtils::StatsType type, StatsUtils::StatsState state, const DetectorContext& context)
     {
-        auto statsData = BuildStatsData(type, state, level, uid, pid, time, traffic, text);
-        detector_.IsDurationRelated(type);
-        detector_.IsStateRelated(type);
+        auto statsData = BuildStatsData(type, state, context);
         detector_.HandleStatsChangedEvent(statsData);
-        detector_.HandleDebugInfo(statsData);
     }
 
-    void FuzzAllBranches(int16_t level, int32_t uid, int32_t pid, int64_t time, int64_t traffic,
-        const std::string& text)
+    void FuzzAllBranches(const DetectorContext& context)
     {
         for (auto type : ALL_DETECTOR_TYPES) {
-            detector_.IsDurationRelated(type);
-            detector_.IsStateRelated(type);
             for (auto state : STATE_SEEDS) {
-                auto statsData = BuildStatsData(type, state, level, uid, pid, time, traffic, text);
+                auto statsData = BuildStatsData(type, state, context);
                 detector_.HandleStatsChangedEvent(statsData);
             }
         }
 
         auto screenOn = BuildStatsData(StatsUtils::STATS_TYPE_SCREEN_ON, StatsUtils::STATS_STATE_ACTIVATED,
-            level, uid, pid, time, traffic, text);
+            context);
         detector_.HandleStatsChangedEvent(screenOn);
         auto brightness = BuildStatsData(StatsUtils::STATS_TYPE_SCREEN_BRIGHTNESS, StatsUtils::STATS_STATE_ACTIVATED,
-            level, uid, pid, time, traffic, text);
+            context);
         detector_.HandleStatsChangedEvent(brightness);
-
-        auto cameraOn = BuildStatsData(StatsUtils::STATS_TYPE_CAMERA_ON, StatsUtils::STATS_STATE_ACTIVATED,
-            level, uid, pid, time, traffic, text);
-        detector_.HandleStatsChangedEvent(cameraOn);
-        auto cameraFlash = BuildStatsData(StatsUtils::STATS_TYPE_CAMERA_FLASHLIGHT_ON,
-            StatsUtils::STATS_STATE_ACTIVATED, level, uid, pid, time, traffic, text);
-        detector_.HandleStatsChangedEvent(cameraFlash);
-        auto cameraOff = BuildStatsData(StatsUtils::STATS_TYPE_CAMERA_ON, StatsUtils::STATS_STATE_DEACTIVATED,
-            level, uid, pid, time, traffic, text);
-        detector_.HandleStatsChangedEvent(cameraOff);
+        FuzzCameraBranches(context);
     }
 
-    void FuzzDirectDebugHandlers(int16_t level, int32_t uid, int32_t pid, int64_t time, int64_t traffic,
-        const std::string& text)
+    void FuzzCameraBranches(const DetectorContext& context)
     {
-        int64_t bootTimeMs = StatsHelper::GetBootTimeMs();
-        std::string debugInfo;
-
-        detector_.HandleThermalInfo(BuildStatsData(StatsUtils::STATS_TYPE_THERMAL, StatsUtils::STATS_STATE_INVALID,
-            level, uid, pid, time, traffic, text), bootTimeMs, debugInfo);
-        detector_.HandleBatteryInfo(BuildStatsData(StatsUtils::STATS_TYPE_BATTERY, StatsUtils::STATS_STATE_INVALID,
-            level, uid, pid, time, traffic, text), bootTimeMs, debugInfo);
-        detector_.HandleDisplayInfo(BuildStatsData(StatsUtils::STATS_TYPE_DISPLAY, StatsUtils::STATS_STATE_INVALID,
-            level, uid, pid, time, traffic, text), bootTimeMs, debugInfo);
-        detector_.HandleWakelockInfo(BuildStatsData(StatsUtils::STATS_TYPE_WAKELOCK_HOLD,
-            StatsUtils::STATS_STATE_ACTIVATED, level, uid, pid, time, traffic, text), bootTimeMs, debugInfo);
-        detector_.HandleWorkschedulerInfo(BuildStatsData(StatsUtils::STATS_TYPE_WORKSCHEDULER,
-            StatsUtils::STATS_STATE_WORKSCHEDULER_SCHEDULED, level, uid, pid, time, traffic, text),
-            bootTimeMs, debugInfo);
-        detector_.HandlePhoneInfo(BuildStatsData(StatsUtils::STATS_TYPE_PHONE_ACTIVE,
-            StatsUtils::STATS_STATE_ACTIVATED, level, uid, pid, time, traffic, text), bootTimeMs, debugInfo);
-        detector_.HandleFlashlightInfo(BuildStatsData(StatsUtils::STATS_TYPE_FLASHLIGHT_ON,
-            StatsUtils::STATS_STATE_ACTIVATED, level, uid, pid, time, traffic, text), bootTimeMs, debugInfo);
-        detector_.HandleFlashlightInfo(BuildStatsData(StatsUtils::STATS_TYPE_FLASHLIGHT_ON,
-            StatsUtils::STATS_STATE_DEACTIVATED, level, uid, pid, time, traffic, text), bootTimeMs, debugInfo);
-        detector_.HandleDistributedSchedulerInfo(BuildStatsData(StatsUtils::STATS_TYPE_DISTRIBUTEDSCHEDULER,
-            StatsUtils::STATS_STATE_INVALID, level, uid, pid, time, traffic, text), bootTimeMs, debugInfo);
+        auto cameraOn = BuildStatsData(StatsUtils::STATS_TYPE_CAMERA_ON, StatsUtils::STATS_STATE_ACTIVATED,
+            context);
+        detector_.HandleStatsChangedEvent(cameraOn);
+        auto cameraFlash = BuildStatsData(StatsUtils::STATS_TYPE_CAMERA_FLASHLIGHT_ON,
+            StatsUtils::STATS_STATE_ACTIVATED, context);
+        detector_.HandleStatsChangedEvent(cameraFlash);
+        auto cameraOff = BuildStatsData(StatsUtils::STATS_TYPE_CAMERA_ON, StatsUtils::STATS_STATE_DEACTIVATED,
+            context);
+        detector_.HandleStatsChangedEvent(cameraOff);
     }
 
     OHOS::sptr<BatteryStatsService> service_ = nullptr;

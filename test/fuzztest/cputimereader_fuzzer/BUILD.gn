@@ -35,6 +35,7 @@ ohos_fuzztest("CputimereaderFuzzTest") {
   cflags = [
     "-g",
     "-O0",
+    "-DCPU_TIME_READER_FUZZ_TEST",
     "-Wno-unused-variable",
     "-fno-omit-frame-pointer",
   ]

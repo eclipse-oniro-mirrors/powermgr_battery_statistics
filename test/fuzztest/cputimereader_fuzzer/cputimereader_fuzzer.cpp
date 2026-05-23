@@ -18,15 +18,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <map>
 #include <sstream>
 #include <string>
 #include <vector>
 
-#define private public
 #include "cpu_time_reader.h"
-#undef private
 
 #include "battery_stats_service.h"
 #include "stats_helper.h"
@@ -40,6 +37,10 @@ constexpr uint8_t MAX_TOKEN_VALUE = 100;
 constexpr uint8_t MAX_CLUSTER_COUNT = 2;
 constexpr uint8_t MAX_CLUSTER_CORE_COUNT = 2;
 constexpr uint8_t TOKEN_COUNT = 64;
+constexpr int64_t ACTIVE_TIME_TOKEN_COUNT = 4;
+constexpr int64_t UID_TIME_TOKEN_COUNT = 2;
+constexpr uint32_t WAKELOCK_COUNT_MOD_BASE = 2;
+constexpr int64_t FREQ_TIME_DELTA = 10;
 
 template<typename T>
 T ReadValue(const uint8_t* data, size_t size, size_t& offset, T defaultValue)
@@ -48,7 +49,7 @@ T ReadValue(const uint8_t* data, size_t size, size_t& offset, T defaultValue)
         return defaultValue;
     }
     T value;
-    std::memcpy(&value, data + offset, sizeof(T));
+    std::copy_n(data + offset, sizeof(T), reinterpret_cast<uint8_t*>(&value));
     offset += sizeof(T);
     return value;
 }
@@ -199,11 +200,11 @@ private:
 
     void FuzzActiveTime(CpuTimeReader& reader, const uint8_t* data, size_t size, size_t& offset, int32_t uid)
     {
-        std::string activeLine = JoinNumbers(BuildNumbers(data, size, offset, 4, 1));
+        std::string activeLine = JoinNumbers(BuildNumbers(data, size, offset, ACTIVE_TIME_TOKEN_COUNT, 1));
         reader.ReadUidCpuActiveTimeImpl(activeLine, uid);
         reader.GetUidCpuActiveTimeMs(uid);
 
-        std::string largerLine = JoinNumbers(BuildNumbers(data, size, offset, 4, 50));
+        std::string largerLine = JoinNumbers(BuildNumbers(data, size, offset, ACTIVE_TIME_TOKEN_COUNT, 50));
         reader.ReadUidCpuActiveTimeImpl(largerLine, uid);
         reader.GetUidCpuActiveTimeMs(uid);
 
@@ -255,7 +256,7 @@ private:
 
         if (!increments.empty()) {
             auto uidIncrements = increments;
-            reader.wakelockCounts_ = static_cast<uint32_t>((offset % 2) + 1);
+            reader.wakelockCounts_ = static_cast<uint32_t>((offset % WAKELOCK_COUNT_MOD_BASE) + 1);
             reader.DistributeFreqTime(uidIncrements, increments);
             reader.AddFreqTimeToUid(uidIncrements, uid);
             reader.AddFreqTimeToUid(uidIncrements, uid);
@@ -270,7 +271,7 @@ private:
             auto lastMap = largerSpeedTime;
             for (auto& item : lastMap) {
                 for (auto& value : item.second) {
-                    value = std::max<int64_t>(0, value - 10);
+                    value = std::max<int64_t>(0, value - FREQ_TIME_DELTA);
                 }
             }
             std::map<uint32_t, std::vector<int64_t>> processIncrements;
@@ -284,14 +285,14 @@ private:
     {
         std::vector<int64_t> cpuTime;
         std::vector<int64_t> uidIncrements;
-        std::string timeLine = JoinNumbers(BuildNumbers(data, size, offset, 2, 1));
+        std::string timeLine = JoinNumbers(BuildNumbers(data, size, offset, UID_TIME_TOKEN_COUNT, 1));
         reader.ReadUidTimeIncrement(cpuTime, uidIncrements, uid, timeLine);
         reader.UpdateUidTimeMap(uid, uidIncrements);
 
         std::vector<int64_t> largerCpuTime;
         std::vector<int64_t> largerUidIncrements;
-        std::string largerLine = JoinNumbers(BuildNumbers(data, size, offset, 2, 80));
-        reader.wakelockCounts_ = static_cast<uint32_t>((offset % 2) + 1);
+        std::string largerLine = JoinNumbers(BuildNumbers(data, size, offset, UID_TIME_TOKEN_COUNT, 80));
+        reader.wakelockCounts_ = static_cast<uint32_t>((offset % WAKELOCK_COUNT_MOD_BASE) + 1);
         reader.ReadUidTimeIncrement(largerCpuTime, largerUidIncrements, uid, largerLine);
         reader.UpdateUidTimeMap(uid, largerUidIncrements);
         (void)reader.GetUidCpuTimeMs(uid);

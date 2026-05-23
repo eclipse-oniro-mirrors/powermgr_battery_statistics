@@ -33,7 +33,11 @@ public:
     std::vector<int64_t> GetUidCpuTimeMs(int32_t uid);
     void DumpInfo(std::string& result, int32_t uid);
 
+#ifdef CPU_TIME_READER_FUZZ_TEST
+public:
+#else
 private:
+#endif
     uint32_t wakelockCounts_ = 0;
     std::map<int32_t, int64_t> activeTimeMap_;
     std::map<int32_t, std::vector<int64_t>> clusterTimeMap_;

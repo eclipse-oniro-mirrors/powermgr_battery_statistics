@@ -13,12 +13,11 @@
  * limitations under the License.
  */
 
+#ifndef STATSUTILS_CONVERT_FUZZER_H
+#define STATSUTILS_CONVERT_FUZZER_H
+
 #include <cstdint>
-#include <unistd.h>
-#include <climits>
-#include <cstdio>
-#include <cstdlib>
-#include <fcntl.h>
 
 #define FUZZ_PROJECT_NAME "statsutils_convert_fuzzer"
 
+#endif // STATSUTILS_CONVERT_FUZZER_H

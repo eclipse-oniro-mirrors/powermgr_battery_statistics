@@ -13,12 +13,11 @@
  * limitations under the License.
  */
 
+#ifndef CPUTIMEREADER_FUZZER_H
+#define CPUTIMEREADER_FUZZER_H
+
 #include <cstdint>
-#include <unistd.h>
-#include <climits>
-#include <cstdio>
-#include <cstdlib>
-#include <fcntl.h>
 
 #define FUZZ_PROJECT_NAME "cputimereader_fuzzer"
 
+#endif // CPUTIMEREADER_FUZZER_H

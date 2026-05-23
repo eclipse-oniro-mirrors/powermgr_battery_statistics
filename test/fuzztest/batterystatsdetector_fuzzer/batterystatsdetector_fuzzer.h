@@ -13,12 +13,11 @@
  * limitations under the License.
  */
 
+#ifndef BATTERYSTATSDETECTOR_FUZZER_H
+#define BATTERYSTATSDETECTOR_FUZZER_H
+
 #include <cstdint>
-#include <unistd.h>
-#include <climits>
-#include <cstdio>
-#include <cstdlib>
-#include <fcntl.h>
 
 #define FUZZ_PROJECT_NAME "batterystatsdetector_fuzzer"
 
+#endif // BATTERYSTATSDETECTOR_FUZZER_H
