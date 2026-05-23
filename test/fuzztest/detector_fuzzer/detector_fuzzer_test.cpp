@@ -34,6 +34,9 @@ constexpr size_t MAX_DEVICE_ID_LEN = 32;
 constexpr size_t MAX_EVENT_NAME_LEN = 64;
 constexpr uint8_t STATS_TYPE_MOD = 32;
 constexpr uint8_t STATS_STATE_MOD = 5;
+constexpr size_t MIN_STRING_LEN = 1;
+constexpr size_t INITIAL_OFFSET = 0;
+constexpr int FUZZER_SUCCESS = 0;
 
 StatsUtils::StatsData BuildStatsData(const uint8_t* data, size_t size, size_t& offset)
 {
@@ -97,7 +100,7 @@ StatsUtils::StatsData BuildStatsData(const uint8_t* data, size_t size, size_t& o
     if (offset < size) {
         size_t deviceIdLen = data[offset] % MAX_DEVICE_ID_LEN;
         offset++;
-        if (offset + deviceIdLen <= size && deviceIdLen > 0) {
+        if (offset + deviceIdLen <= size && deviceIdLen >= MIN_STRING_LEN) {
             statsData.deviceId = std::string(reinterpret_cast<const char*>(&data[offset]), deviceIdLen);
             offset += deviceIdLen;
         }
@@ -107,7 +110,7 @@ StatsUtils::StatsData BuildStatsData(const uint8_t* data, size_t size, size_t& o
     if (offset < size) {
         size_t eventNameLen = data[offset] % MAX_EVENT_NAME_LEN;
         offset++;
-        if (offset + eventNameLen <= size && eventNameLen > 0) {
+        if (offset + eventNameLen <= size && eventNameLen >= MIN_STRING_LEN) {
             statsData.eventDataName = std::string(reinterpret_cast<const char*>(&data[offset]), eventNameLen);
             offset += eventNameLen;
         }
@@ -167,7 +170,7 @@ public:
             return;
         }
 
-        size_t offset = 0;
+        size_t offset = INITIAL_OFFSET;
 
         // Test with fuzzed StatsData
         while (offset + MIN_DETECTOR_DATA_SIZE <= size) {
@@ -186,7 +189,7 @@ private:
         size_t size)
     {
         auto types = GetPredefinedStatsTypes();
-        size_t offset = 0;
+        size_t offset = INITIAL_OFFSET;
 
         for (const auto& type : types) {
             StatsUtils::StatsData statsData;
@@ -218,5 +221,5 @@ DetectorFuzzer g_fuzzer;
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     g_fuzzer.FuzzDetector(data, size);
-    return 0;
+    return FUZZER_SUCCESS;
 }

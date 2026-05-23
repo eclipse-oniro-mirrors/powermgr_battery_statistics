@@ -33,6 +33,12 @@ constexpr size_t INT16_BYTES = sizeof(int16_t);
 constexpr size_t INT32_BYTES = sizeof(int32_t);
 constexpr uint8_t CONSUMPTION_TYPE_MOD = 18;
 constexpr uint8_t STATS_TYPE_MOD = 32;
+constexpr int8_t CONSUMPTION_TYPE_OFFSET = 17;
+constexpr int32_t DEFAULT_UID = 0;
+constexpr int16_t DEFAULT_LEVEL = 0;
+constexpr uint8_t DEFAULT_TYPE_RAW = 0;
+constexpr size_t INITIAL_OFFSET = 0;
+constexpr int FUZZER_SUCCESS = 0;
 
 std::vector<BatteryStatsInfo::ConsumptionType> GetAllConsumptionTypes()
 {
@@ -149,13 +155,13 @@ public:
             return;
         }
 
-        size_t offset = 0;
+        size_t offset = INITIAL_OFFSET;
 
         // Extract parameters from fuzz data
-        int32_t uid = 0;
-        int16_t level = 0;
-        uint8_t typeRaw = 0;
-        uint8_t statsTypeRaw = 0;
+        int32_t uid = DEFAULT_UID;
+        int16_t level = DEFAULT_LEVEL;
+        uint8_t typeRaw = DEFAULT_TYPE_RAW;
+        uint8_t statsTypeRaw = DEFAULT_TYPE_RAW;
 
         if (offset + INT32_BYTES <= size) {
             uid = *reinterpret_cast<const int32_t*>(&data[offset]);
@@ -177,7 +183,7 @@ public:
 
         // Test with fuzzed consumption type
         auto consumptionType = static_cast<BatteryStatsInfo::ConsumptionType>(
-            typeRaw % CONSUMPTION_TYPE_MOD - 17);
+            typeRaw % CONSUMPTION_TYPE_MOD - CONSUMPTION_TYPE_OFFSET);
         auto statsType = static_cast<StatsUtils::StatsType>(statsTypeRaw % STATS_TYPE_MOD);
 
         auto entity = core->GetEntity(consumptionType);
@@ -239,5 +245,5 @@ EntityPowerFuzzer g_fuzzer;
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     g_fuzzer.FuzzEntityPower(data, size);
-    return 0;
+    return FUZZER_SUCCESS;
 }

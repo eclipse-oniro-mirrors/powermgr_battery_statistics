@@ -31,6 +31,13 @@ constexpr uint16_t MAX_LEVEL_VALUE = 255;
 constexpr uint16_t MAX_CLUSTER_NUM = 16;
 constexpr uint16_t MAX_SPEED_NUM = 32;
 constexpr size_t MAX_TYPE_STRING_LEN = 32;
+constexpr uint16_t LEVEL_STEP = 10;
+constexpr uint16_t LEVEL_START = 0;
+constexpr uint16_t CLUSTER_START = 0;
+constexpr uint16_t SPEED_START = 0;
+constexpr size_t MIN_TYPE_LEN = 1;
+constexpr size_t INITIAL_OFFSET = 0;
+constexpr int FUZZER_SUCCESS = 0;
 
 std::vector<std::string> GetPredefinedTypeStrings()
 {
@@ -69,7 +76,7 @@ void TestPredefinedQueries(const std::shared_ptr<BatteryStatsParser>& parser)
     for (const auto& type : typeStrings) {
         parser->GetAveragePowerMa(type);
 
-        for (uint16_t level = 0; level < MAX_LEVEL_VALUE; level += 10) {
+        for (uint16_t level = LEVEL_START; level < MAX_LEVEL_VALUE; level += LEVEL_STEP) {
             parser->GetAveragePowerMa(type, level);
         }
     }
@@ -79,10 +86,10 @@ void TestClusterQueries(const std::shared_ptr<BatteryStatsParser>& parser)
 {
     uint16_t clusterNum = parser->GetClusterNum();
 
-    for (uint16_t cluster = 0; cluster < clusterNum && cluster < MAX_CLUSTER_NUM; cluster++) {
+    for (uint16_t cluster = CLUSTER_START; cluster < clusterNum && cluster < MAX_CLUSTER_NUM; cluster++) {
         uint16_t speedNum = parser->GetSpeedNum(cluster);
 
-        for (uint16_t speed = 0; speed < speedNum && speed < MAX_SPEED_NUM; speed++) {
+        for (uint16_t speed = SPEED_START; speed < speedNum && speed < MAX_SPEED_NUM; speed++) {
             std::string cpuSpeedType = StatsUtils::CURRENT_CPU_SPEED + std::to_string(cluster);
             parser->GetAveragePowerMa(cpuSpeedType, speed);
         }
@@ -100,7 +107,7 @@ void TestFuzzedTypeString(
     }
 
     size_t typeLen = data[offset++] % MAX_TYPE_STRING_LEN;
-    if (offset + typeLen > size || typeLen == 0) {
+    if (offset + typeLen > size || typeLen < MIN_TYPE_LEN) {
         return;
     }
 
@@ -141,7 +148,7 @@ public:
             return;
         }
 
-        size_t offset = 0;
+        size_t offset = INITIAL_OFFSET;
 
         // Test with fuzzed type strings
         while (offset + MIN_PARSER_DATA_SIZE <= size) {
@@ -170,5 +177,5 @@ ParserQueryFuzzer g_fuzzer;
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     g_fuzzer.FuzzParserQueries(data, size);
-    return 0;
+    return FUZZER_SUCCESS;
 }

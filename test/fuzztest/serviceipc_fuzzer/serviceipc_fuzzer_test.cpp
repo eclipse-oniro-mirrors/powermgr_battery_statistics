@@ -33,39 +33,58 @@ constexpr uint8_t STATS_TYPE_MOD = 32;
 constexpr uint8_t IPC_OPERATION_COUNT = 10;
 constexpr size_t MAX_ARGS_COUNT = 5;
 constexpr size_t MAX_ARG_LENGTH = 16;
+constexpr uint8_t BOOL_MASK = 0x01;
+constexpr size_t MIN_ARG_LEN = 1;
+constexpr size_t EXTRA_OFFSET_SIZE = 1;
+constexpr uint8_t IPC_GET_BATTERY_STATS = 0;
+constexpr uint8_t IPC_GET_APP_STATS_MAH = 1;
+constexpr uint8_t IPC_GET_APP_STATS_PERCENT = 2;
+constexpr uint8_t IPC_GET_PART_STATS_MAH = 3;
+constexpr uint8_t IPC_GET_PART_STATS_PERCENT = 4;
+constexpr uint8_t IPC_GET_TIME_AND_DATA = 5;
+constexpr uint8_t IPC_SET_ON_BATTERY = 6;
+constexpr uint8_t IPC_RESET = 7;
+constexpr uint8_t IPC_SHELL_DUMP = 8;
+constexpr uint8_t IPC_DIRECT_METHODS = 9;
+constexpr size_t INITIAL_OFFSET = 0;
+constexpr int32_t DEFAULT_ERROR = 0;
+constexpr double DEFAULT_STATS_VALUE = 0.0;
+constexpr uint64_t DEFAULT_TOTAL_VALUE = 0;
+constexpr size_t LOOP_START_INDEX = 0;
+constexpr int FUZZER_SUCCESS = 0;
 
 void TestGetBatteryStatsIpc(const OHOS::sptr<BatteryStatsService>& service)
 {
     ParcelableBatteryStatsList batteryStats;
-    int32_t tempError = 0;
+    int32_t tempError = DEFAULT_ERROR;
     service->GetBatteryStatsIpc(batteryStats, tempError);
 }
 
 void TestGetAppStatsMahIpc(const OHOS::sptr<BatteryStatsService>& service, int32_t uid)
 {
-    double appStatsMah = 0.0;
-    int32_t tempError = 0;
+    double appStatsMah = DEFAULT_STATS_VALUE;
+    int32_t tempError = DEFAULT_ERROR;
     service->GetAppStatsMahIpc(uid, appStatsMah, tempError);
 }
 
 void TestGetAppStatsPercentIpc(const OHOS::sptr<BatteryStatsService>& service, int32_t uid)
 {
-    double appStatsPercent = 0.0;
-    int32_t tempError = 0;
+    double appStatsPercent = DEFAULT_STATS_VALUE;
+    int32_t tempError = DEFAULT_ERROR;
     service->GetAppStatsPercentIpc(uid, appStatsPercent, tempError);
 }
 
 void TestGetPartStatsMahIpc(const OHOS::sptr<BatteryStatsService>& service, int32_t type)
 {
-    double partStatsMah = 0.0;
-    int32_t tempError = 0;
+    double partStatsMah = DEFAULT_STATS_VALUE;
+    int32_t tempError = DEFAULT_ERROR;
     service->GetPartStatsMahIpc(type, partStatsMah, tempError);
 }
 
 void TestGetPartStatsPercentIpc(const OHOS::sptr<BatteryStatsService>& service, int32_t type)
 {
-    double partStatsPercent = 0.0;
-    int32_t tempError = 0;
+    double partStatsPercent = DEFAULT_STATS_VALUE;
+    int32_t tempError = DEFAULT_ERROR;
     service->GetPartStatsPercentIpc(type, partStatsPercent, tempError);
 }
 
@@ -74,7 +93,7 @@ void TestGetTotalTimeSecondIpc(
     int32_t statsType,
     int32_t uid)
 {
-    uint64_t totalTimeSecond = 0;
+    uint64_t totalTimeSecond = DEFAULT_TOTAL_VALUE;
     service->GetTotalTimeSecondIpc(statsType, uid, totalTimeSecond);
 }
 
@@ -83,7 +102,7 @@ void TestGetTotalDataBytesIpc(
     int32_t statsType,
     int32_t uid)
 {
-    uint64_t totalDataBytes = 0;
+    uint64_t totalDataBytes = DEFAULT_TOTAL_VALUE;
     service->GetTotalDataBytesIpc(statsType, uid, totalDataBytes);
 }
 
@@ -109,9 +128,9 @@ void TestShellDumpIpc(
     // Generate args from fuzz data
     if (offset < size) {
         size_t argsCount = data[offset++] % MAX_ARGS_COUNT;
-        for (size_t i = 0; i < argsCount && offset < size; i++) {
+        for (size_t i = LOOP_START_INDEX; i < argsCount && offset < size; i++) {
             size_t argLen = data[offset++] % MAX_ARG_LENGTH;
-            if (offset + argLen <= size && argLen > 0) {
+            if (offset + argLen <= size && argLen >= MIN_ARG_LEN) {
                 std::string arg(reinterpret_cast<const char*>(&data[offset]), argLen);
                 args.push_back(arg);
                 offset += argLen;
@@ -144,7 +163,7 @@ public:
             return;
         }
 
-        size_t offset = 0;
+        size_t offset = INITIAL_OFFSET;
 
         while (offset + INT32_BYTES <= size) {
             uint8_t operation = data[offset++] % IPC_OPERATION_COUNT;
@@ -160,51 +179,51 @@ private:
     void DispatchOperation(uint8_t operation, const uint8_t* data, size_t size, size_t& offset)
     {
         switch (operation) {
-            case 0:
+            case IPC_GET_BATTERY_STATS:
                 TestGetBatteryStatsIpc(service_);
                 break;
-            case 1:
+            case IPC_GET_APP_STATS_MAH:
                 if (offset + INT32_BYTES <= size) {
                     int32_t uid = *reinterpret_cast<const int32_t*>(&data[offset]);
                     offset += INT32_BYTES;
                     TestGetAppStatsMahIpc(service_, uid);
                 }
                 break;
-            case 2:
+            case IPC_GET_APP_STATS_PERCENT:
                 if (offset + INT32_BYTES <= size) {
                     int32_t uid = *reinterpret_cast<const int32_t*>(&data[offset]);
                     offset += INT32_BYTES;
                     TestGetAppStatsPercentIpc(service_, uid);
                 }
                 break;
-            case 3:
+            case IPC_GET_PART_STATS_MAH:
                 if (offset < size) {
                     int32_t type = data[offset++] % CONSUMPTION_TYPE_MOD;
                     TestGetPartStatsMahIpc(service_, type);
                 }
                 break;
-            case 4:
+            case IPC_GET_PART_STATS_PERCENT:
                 if (offset < size) {
                     int32_t type = data[offset++] % CONSUMPTION_TYPE_MOD;
                     TestGetPartStatsPercentIpc(service_, type);
                 }
                 break;
-            case 5:
+            case IPC_GET_TIME_AND_DATA:
                 DispatchTimeAndDataOps(data, size, offset);
                 break;
-            case 6:
+            case IPC_SET_ON_BATTERY:
                 if (offset < size) {
-                    bool isOnBattery = (data[offset++] & 0x01) != 0;
+                    bool isOnBattery = (data[offset++] & BOOL_MASK) != 0;
                     TestSetOnBatteryIpc(service_, isOnBattery);
                 }
                 break;
-            case 7:
+            case IPC_RESET:
                 TestResetIpc(service_);
                 break;
-            case 8:
+            case IPC_SHELL_DUMP:
                 TestShellDumpIpc(service_, data, size, offset);
                 break;
-            case 9:
+            case IPC_DIRECT_METHODS:
                 TestDirectServiceMethods(data, size, offset);
                 break;
             default:
@@ -214,7 +233,7 @@ private:
 
     void DispatchTimeAndDataOps(const uint8_t* data, size_t size, size_t& offset)
     {
-        if (offset + INT32_BYTES + 1 <= size) {
+        if (offset + INT32_BYTES + EXTRA_OFFSET_SIZE <= size) {
             int32_t statsType = data[offset++] % STATS_TYPE_MOD;
             int32_t uid = *reinterpret_cast<const int32_t*>(&data[offset]);
             offset += INT32_BYTES;
@@ -301,5 +320,5 @@ ServiceIpcFuzzer g_fuzzer;
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     g_fuzzer.FuzzServiceIpc(data, size);
-    return 0;
+    return FUZZER_SUCCESS;
 }

@@ -28,47 +28,62 @@ constexpr size_t MIN_HELPER_DATA_SIZE = 8;
 constexpr size_t INT64_BYTES = sizeof(int64_t);
 constexpr uint8_t OPERATION_COUNT = 8;
 constexpr uint8_t BATTERY_STATE_MASK = 0x01;
+constexpr size_t MIN_STATIC_DATA_SIZE = 2;
+constexpr uint8_t TIMER_OPERATION_MOD = 3;
+constexpr size_t DATA_INDEX_FIRST = 0;
+constexpr size_t DATA_INDEX_SECOND = 1;
+constexpr uint8_t OP_START = 0;
+constexpr uint8_t OP_STOP = 1;
+constexpr uint8_t OP_GET_TIME = 2;
+constexpr uint8_t OP_ADD_TIME = 3;
+constexpr uint8_t OP_RESET = 4;
+constexpr uint8_t OP_START_GET_STOP = 5;
+constexpr uint8_t OP_DOUBLE_START_STOP = 6;
+constexpr uint8_t OP_RESET_START_RESET = 7;
+constexpr size_t INITIAL_OFFSET = 0;
+constexpr size_t LOOP_START_INDEX = 0;
+constexpr int FUZZER_SUCCESS = 0;
 
 void TestActiveTimerOperations(const uint8_t* data, size_t size)
 {
     auto timer = std::make_shared<StatsHelper::ActiveTimer>();
-    size_t offset = 0;
+    size_t offset = INITIAL_OFFSET;
 
     while (offset < size) {
         uint8_t operation = data[offset++] % OPERATION_COUNT;
 
         switch (operation) {
-            case 0:
+            case OP_START:
                 timer->StartRunning();
                 break;
-            case 1:
+            case OP_STOP:
                 timer->StopRunning();
                 break;
-            case 2:
+            case OP_GET_TIME:
                 timer->GetRunningTimeMs();
                 break;
-            case 3:
+            case OP_ADD_TIME:
                 if (offset + INT64_BYTES <= size) {
                     int64_t activeTime = *reinterpret_cast<const int64_t*>(&data[offset]);
                     offset += INT64_BYTES;
                     timer->AddRunningTimeMs(activeTime);
                 }
                 break;
-            case 4:
+            case OP_RESET:
                 timer->Reset();
                 break;
-            case 5:
+            case OP_START_GET_STOP:
                 timer->StartRunning();
                 timer->GetRunningTimeMs();
                 timer->StopRunning();
                 break;
-            case 6:
+            case OP_DOUBLE_START_STOP:
                 timer->StartRunning();
                 timer->StartRunning();
                 timer->StopRunning();
                 timer->StopRunning();
                 break;
-            case 7:
+            case OP_RESET_START_RESET:
                 timer->Reset();
                 timer->StartRunning();
                 timer->GetRunningTimeMs();
@@ -83,7 +98,7 @@ void TestActiveTimerOperations(const uint8_t* data, size_t size)
 void TestCounterOperations(const uint8_t* data, size_t size)
 {
     auto counter = std::make_shared<StatsHelper::Counter>();
-    size_t offset = 0;
+    size_t offset = INITIAL_OFFSET;
 
     while (offset + INT64_BYTES <= size) {
         int64_t count = *reinterpret_cast<const int64_t*>(&data[offset]);
@@ -104,12 +119,12 @@ void TestCounterOperations(const uint8_t* data, size_t size)
 
 void TestStaticHelperMethods(const uint8_t* data, size_t size)
 {
-    if (size < 2) {
+    if (size < MIN_STATIC_DATA_SIZE) {
         return;
     }
 
-    bool onBattery = (data[0] & BATTERY_STATE_MASK) != 0;
-    bool screenOff = (data[1] & BATTERY_STATE_MASK) != 0;
+    bool onBattery = (data[DATA_INDEX_FIRST] & BATTERY_STATE_MASK) != 0;
+    bool screenOff = (data[DATA_INDEX_SECOND] & BATTERY_STATE_MASK) != 0;
 
     StatsHelper::SetOnBattery(onBattery);
     StatsHelper::SetScreenOff(screenOff);
@@ -136,22 +151,22 @@ void TestMultipleTimersAndCounters(const uint8_t* data, size_t size)
     std::vector<std::shared_ptr<StatsHelper::ActiveTimer>> timers;
     std::vector<std::shared_ptr<StatsHelper::Counter>> counters;
 
-    for (size_t i = 0; i < MAX_TIMERS; i++) {
+    for (size_t i = LOOP_START_INDEX; i < MAX_TIMERS; i++) {
         timers.push_back(std::make_shared<StatsHelper::ActiveTimer>());
     }
 
-    for (size_t i = 0; i < MAX_COUNTERS; i++) {
+    for (size_t i = LOOP_START_INDEX; i < MAX_COUNTERS; i++) {
         counters.push_back(std::make_shared<StatsHelper::Counter>());
     }
 
-    size_t offset = 0;
+    size_t offset = INITIAL_OFFSET;
     while (offset < size) {
         uint8_t timerIdx = data[offset++] % MAX_TIMERS;
         if (offset < size) {
-            uint8_t op = data[offset++] % 3;
-            if (op == 0) {
+            uint8_t op = data[offset++] % TIMER_OPERATION_MOD;
+            if (op == OP_START) {
                 timers[timerIdx]->StartRunning();
-            } else if (op == 1) {
+            } else if (op == OP_STOP) {
                 timers[timerIdx]->StopRunning();
             } else {
                 timers[timerIdx]->GetRunningTimeMs();
@@ -184,7 +199,7 @@ void TestMultipleTimersAndCounters(const uint8_t* data, size_t size)
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     if (data == nullptr || size < MIN_HELPER_DATA_SIZE) {
-        return 0;
+        return FUZZER_SUCCESS;
     }
 
     TestActiveTimerOperations(data, size);
@@ -192,5 +207,5 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     TestStaticHelperMethods(data, size);
     TestMultipleTimersAndCounters(data, size);
 
-    return 0;
+    return FUZZER_SUCCESS;
 }
