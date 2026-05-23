@@ -20,6 +20,9 @@ group("fuzztest") {
 
   deps += [
     # deps file
+    "batterystatslistener_fuzzer:BatterystatslistenerFuzzTest",
+    "batterystatsdetector_fuzzer:BatterystatsdetectorFuzzTest",
+    "cputimereader_fuzzer:CputimereaderFuzzTest",
     "getappstatsmah_fuzzer:GetAppStatsMahFuzzTest",
     "getappstatspercent_fuzzer:GetAppStatsPercentFuzzTest",
     "getbatterystats_fuzzer:GetBatteryStatsFuzzTest",
