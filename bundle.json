@@ -95,17 +95,20 @@
         "//base/powermgr/battery_statistics/test:fuzztest",
         "//base/powermgr/battery_statistics/test:systemtest",
         "//base/powermgr/battery_statistics/frameworks/ets/taihe:batterystats_taihe_test",
-
         "//base/powermgr/battery_statistics/test/fuzztest/dump_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/onremotedied_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/isvalidjsonstring_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/isvalidjsonstringandnoempty_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/isvalidjsonnumber_fuzzer:fuzztest",
-
         "//base/powermgr/battery_statistics/test/fuzztest/batterystatsclient_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/getcount_fuzzer:fuzztest",
-        "//base/powermgr/battery_statistics/test/fuzztest/reset_fuzzer:fuzztest"
-
+        "//base/powermgr/battery_statistics/test/fuzztest/reset_fuzzer:fuzztest",
+        "//base/powermgr/battery_statistics/test/fuzztest/detector_fuzzer:fuzztest",
+        "//base/powermgr/battery_statistics/test/fuzztest/serviceipc_fuzzer:fuzztest",
+        "//base/powermgr/battery_statistics/test/fuzztest/entitypower_fuzzer:fuzztest",
+        "//base/powermgr/battery_statistics/test/fuzztest/parserquery_fuzzer:fuzztest",
+        "//base/powermgr/battery_statistics/test/fuzztest/statsinfo_fuzzer:fuzztest",
+        "//base/powermgr/battery_statistics/test/fuzztest/helpertime_fuzzer:fuzztest"
       ]
     }
   }
