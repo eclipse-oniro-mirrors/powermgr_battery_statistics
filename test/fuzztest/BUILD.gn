@@ -23,6 +23,7 @@ group("fuzztest") {
     "batterystatslistener_fuzzer:BatterystatslistenerFuzzTest",
     "batterystatsdetector_fuzzer:BatterystatsdetectorFuzzTest",
     "cputimereader_fuzzer:CputimereaderFuzzTest",
+    "statsutils_convert_fuzzer:StatsutilsConvertFuzzTest",
     "getappstatsmah_fuzzer:GetAppStatsMahFuzzTest",
     "getappstatspercent_fuzzer:GetAppStatsPercentFuzzTest",
     "getbatterystats_fuzzer:GetBatteryStatsFuzzTest",
