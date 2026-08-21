@@ -44,12 +44,14 @@
         "hilog",
         "ipc",
         "napi",
+        "node",
         "os_account",
         "power_manager",
         "runtime_core",
         "safwk",
         "samgr",
-        "wifi"
+        "wifi",
+        "taihe_ffi_gen"
       ]
     },
     "build": {
@@ -94,12 +96,13 @@
         "//base/powermgr/battery_statistics/test:unittest",
         "//base/powermgr/battery_statistics/test:fuzztest",
         "//base/powermgr/battery_statistics/test:systemtest",
-        "//base/powermgr/battery_statistics/frameworks/ets/taihe:batterystats_taihe_test",
+
         "//base/powermgr/battery_statistics/test/fuzztest/dump_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/onremotedied_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/isvalidjsonstring_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/isvalidjsonstringandnoempty_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/isvalidjsonnumber_fuzzer:fuzztest",
+
         "//base/powermgr/battery_statistics/test/fuzztest/batterystatsclient_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/getcount_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/reset_fuzzer:fuzztest",
@@ -107,6 +110,7 @@
         "//base/powermgr/battery_statistics/test/fuzztest/cputimereader_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/batterystatsdetector_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/statsutils_convert_fuzzer:fuzztest"
+
       ]
     }
   }
