@@ -42,6 +42,11 @@ constexpr size_t FALLBACK_PARSER_TOKEN_COUNT = 64;
 constexpr size_t ACTIVE_TIME_TOKEN_COUNT = 4;
 constexpr size_t UID_TIME_TOKEN_COUNT = 2;
 constexpr int64_t FREQ_TIME_DELTA = 10;
+constexpr int64_t BASE_TIME_VALUE = 1;
+constexpr int64_t ACTIVE_TIME_LARGE_BASE = 50;
+constexpr int64_t CLUSTER_TIME_LARGE_BASE = 60;
+constexpr int64_t FREQ_TIME_LARGE_BASE = 70;
+constexpr int64_t UID_TIME_LARGE_BASE = 80;
 constexpr uint32_t MAX_WAKELOCK_COUNT = 1;
 constexpr uint8_t MIN_INTERNAL_ITERATIONS = 1;
 constexpr uint8_t MAX_INTERNAL_ITERATIONS = 2;
@@ -162,10 +167,10 @@ private:
     void FuzzActiveTime(CpuTimeReader& reader, FuzzedDataProvider& provider)
     {
         int32_t uid = std::max(provider.ConsumeIntegral<int32_t>(), MIN_UID);
-        std::string firstLine = JoinNumbers(BuildNumbers(provider, ACTIVE_TIME_TOKEN_COUNT, 1));
+        std::string firstLine = JoinNumbers(BuildNumbers(provider, ACTIVE_TIME_TOKEN_COUNT, BASE_TIME_VALUE));
         (void)reader.ReadUidCpuActiveTimeImpl(firstLine, uid);
 
-        std::string secondLine = JoinNumbers(BuildNumbers(provider, ACTIVE_TIME_TOKEN_COUNT, 50));
+        std::string secondLine = JoinNumbers(BuildNumbers(provider, ACTIVE_TIME_TOKEN_COUNT, ACTIVE_TIME_LARGE_BASE));
         (void)reader.ReadUidCpuActiveTimeImpl(secondLine, uid);
     }
 
@@ -183,12 +188,12 @@ private:
         size_t tokenCount = SumClusterCores(clusters);
         std::vector<int64_t> clusterTime;
         std::vector<int64_t> increments;
-        std::string firstLine = JoinNumbers(BuildNumbers(provider, tokenCount, 1));
+        std::string firstLine = JoinNumbers(BuildNumbers(provider, tokenCount, BASE_TIME_VALUE));
         (void)reader.ReadClusterTimeIncrement(clusterTime, increments, uid, clusters, firstLine);
 
         std::vector<int64_t> nextClusterTime;
         std::vector<int64_t> nextIncrements;
-        std::string secondLine = JoinNumbers(BuildNumbers(provider, tokenCount, 60));
+        std::string secondLine = JoinNumbers(BuildNumbers(provider, tokenCount, CLUSTER_TIME_LARGE_BASE));
         (void)reader.ReadClusterTimeIncrement(nextClusterTime, nextIncrements, uid, clusters, secondLine);
 
         if (!clusters.empty() && nextIncrements.size() == clusters.size()) {
@@ -207,7 +212,7 @@ private:
     {
         int32_t uid = std::max(provider.ConsumeIntegral<int32_t>(), MIN_UID);
         size_t tokenCount = GetParserFreqTokenCount(service_);
-        std::vector<std::string> tokens = BuildFreqTokens(provider, tokenCount, 1);
+        std::vector<std::string> tokens = BuildFreqTokens(provider, tokenCount, BASE_TIME_VALUE);
         std::map<uint32_t, std::vector<int64_t>> speedTime;
         std::map<uint32_t, std::vector<int64_t>> increments;
         (void)reader.ReadFreqTimeIncrement(speedTime, increments, uid, tokens);
@@ -219,7 +224,7 @@ private:
             reader.AddFreqTimeToUid(uidIncrements, uid);
         }
 
-        std::vector<std::string> nextTokens = BuildFreqTokens(provider, tokenCount, 70);
+        std::vector<std::string> nextTokens = BuildFreqTokens(provider, tokenCount, FREQ_TIME_LARGE_BASE);
         std::map<uint32_t, std::vector<int64_t>> nextSpeedTime;
         std::map<uint32_t, std::vector<int64_t>> nextIncrements;
         (void)reader.ReadFreqTimeIncrement(nextSpeedTime, nextIncrements, uid, nextTokens);
@@ -242,13 +247,13 @@ private:
         int32_t uid = std::max(provider.ConsumeIntegral<int32_t>(), MIN_UID);
         std::vector<int64_t> cpuTime;
         std::vector<int64_t> uidIncrements;
-        std::string firstLine = JoinNumbers(BuildNumbers(provider, UID_TIME_TOKEN_COUNT, 1));
+        std::string firstLine = JoinNumbers(BuildNumbers(provider, UID_TIME_TOKEN_COUNT, BASE_TIME_VALUE));
         (void)reader.ReadUidTimeIncrement(cpuTime, uidIncrements, uid, firstLine);
         reader.UpdateUidTimeMap(uid, uidIncrements);
 
         std::vector<int64_t> nextCpuTime;
         std::vector<int64_t> nextUidIncrements;
-        std::string secondLine = JoinNumbers(BuildNumbers(provider, UID_TIME_TOKEN_COUNT, 80));
+        std::string secondLine = JoinNumbers(BuildNumbers(provider, UID_TIME_TOKEN_COUNT, UID_TIME_LARGE_BASE));
         reader.wakelockCounts_ = provider.ConsumeIntegralInRange<uint32_t>(0, MAX_WAKELOCK_COUNT);
         (void)reader.ReadUidTimeIncrement(nextCpuTime, nextUidIncrements, uid, secondLine);
         if (!nextUidIncrements.empty()) {
