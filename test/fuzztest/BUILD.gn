@@ -22,7 +22,8 @@ group("fuzztest") {
     # deps file
     "batterystatslistener_fuzzer:BatterystatslistenerFuzzTest",
     "batterystatsdetector_fuzzer:BatterystatsdetectorFuzzTest",
-    "cputimereader_fuzzer:CputimereaderFuzzTest",
+    "cputimereader_fuzzer:CpuTimeReaderFuzzTest",
+    "cputimereaderinternal_fuzzer:CpuTimeReaderInternalFuzzTest",
     "statsutils_convert_fuzzer:StatsutilsConvertFuzzTest",
     "getappstatsmah_fuzzer:GetAppStatsMahFuzzTest",
     "getappstatspercent_fuzzer:GetAppStatsPercentFuzzTest",

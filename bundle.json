@@ -108,6 +108,7 @@
         "//base/powermgr/battery_statistics/test/fuzztest/reset_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/batterystatslistener_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/cputimereader_fuzzer:fuzztest",
+        "//base/powermgr/battery_statistics/test/fuzztest/cputimereaderinternal_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/batterystatsdetector_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/statsutils_convert_fuzzer:fuzztest"
 
