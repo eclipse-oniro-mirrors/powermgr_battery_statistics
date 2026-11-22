@@ -114,8 +114,8 @@ public:
     {
         uint8_t callCount = provider.ConsumeIntegralInRange<uint8_t>(MIN_DETECTOR_CALLS, MAX_DETECTOR_CALLS);
         for (uint8_t index = 0; index < callCount; ++index) {
-            StatsUtils::StatsType type
-                = ALL_DETECTOR_TYPES[provider.ConsumeIntegral<uint8_t>() % ALL_DETECTOR_TYPES.size()];
+            StatsUtils::StatsType type =
+                ALL_DETECTOR_TYPES[provider.ConsumeIntegral<uint8_t>() % ALL_DETECTOR_TYPES.size()];
             StatsUtils::StatsState state = STATE_SEEDS[provider.ConsumeIntegral<uint8_t>() % STATE_SEEDS.size()];
             detector_.HandleStatsChangedEvent(BuildStatsData(provider, type, state));
         }

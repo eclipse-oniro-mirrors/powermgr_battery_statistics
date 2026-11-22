@@ -293,7 +293,7 @@ private:
         DispatchJson("{\"domain_\":\"PowerStats\",\"name_\":\"UNKNOWN_EVENT\",\"STATE\":1}");
         DispatchJson("{\"domain_\":\"PowerStats\",\"name_\":\"UNKNOWN_EVENT\",\"STATE\":\"bad\"}");
 
-        for (const std::string& gnssState : {"start", "stop", "invalid"}) {
+        for (const auto& gnssState : {"start", "stop", "invalid"}) {
             EventContext gnssContext = BuildFixedContext(StatsHiSysEvent::GNSS_STATE);
             gnssContext.useStringState = true;
             gnssContext.stringState = gnssState;
