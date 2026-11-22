@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -20,28 +20,27 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include "battery_stats_detector.h"
 
+#include "fuzzer/FuzzedDataProvider.h"
+
+#include "battery_stats_detector.h"
 #include "battery_stats_service.h"
 #include "stats_helper.h"
 
 using namespace OHOS::PowerMgr;
 
 namespace {
-constexpr size_t MIN_FUZZ_SIZE = 1;
 constexpr size_t MAX_FUZZ_STRING_SIZE = 64;
-constexpr int32_t DEFAULT_UID = 1000;
-constexpr int32_t DEFAULT_PID = 2000;
+constexpr int16_t MIN_LEVEL = 0;
 constexpr int16_t MAX_LEVEL = 255;
-
-struct DetectorContext {
-    int16_t level = 0;
-    int32_t uid = DEFAULT_UID;
-    int32_t pid = DEFAULT_PID;
-    int64_t time = 0;
-    int64_t traffic = 0;
-    std::string text;
-};
+constexpr int64_t MIN_STATS_VALUE = 0;
+constexpr int64_t MAX_STATS_VALUE = 1000000;
+constexpr int32_t MIN_UID = 0;
+constexpr uint8_t MIN_DETECTOR_CALLS = 1;
+constexpr uint8_t MAX_DETECTOR_CALLS = 8;
+constexpr int32_t FIXED_UID = 1000;
+constexpr int32_t FIXED_PID = 2000;
+constexpr int16_t FIXED_LEVEL = 100;
 
 const std::vector<StatsUtils::StatsType> ALL_DETECTOR_TYPES = {
     StatsUtils::STATS_TYPE_INVALID,
@@ -79,145 +78,94 @@ const std::vector<StatsUtils::StatsState> STATE_SEEDS = {
     StatsUtils::STATS_STATE_WORKSCHEDULER_EXECUTED,
 };
 
-template<typename T>
-T ReadValue(const uint8_t* data, size_t size, size_t& offset, T defaultValue)
-{
-    if (data == nullptr || offset + sizeof(T) > size) {
-        return defaultValue;
-    }
-    T value;
-    std::copy_n(data + offset, sizeof(T), reinterpret_cast<uint8_t*>(&value));
-    offset += sizeof(T);
-    return value;
-}
-
-std::string MakeFuzzString(const uint8_t* data, size_t size, size_t offset)
-{
-    if (data == nullptr || offset >= size) {
-        return "detector_fuzz";
-    }
-    size_t copyLen = std::min(MAX_FUZZ_STRING_SIZE, size - offset);
-    std::string value(reinterpret_cast<const char*>(data + offset), copyLen);
-    value.erase(std::remove(value.begin(), value.end(), '\0'), value.end());
-    return value.empty() ? "detector_fuzz" : value;
-}
-
-StatsUtils::StatsData BuildStatsData(StatsUtils::StatsType type, StatsUtils::StatsState state,
-    const DetectorContext& context)
+StatsUtils::StatsData BuildStatsData(
+    FuzzedDataProvider& provider, StatsUtils::StatsType type, StatsUtils::StatsState state)
 {
     StatsUtils::StatsData statsData;
     statsData.type = type;
     statsData.state = state;
-    statsData.uid = context.uid;
-    statsData.pid = context.pid;
-    statsData.eventDataName = "name_" + context.text;
-    statsData.eventDebugInfo = "debug_" + context.text;
+    statsData.uid = std::max(provider.ConsumeIntegral<int32_t>(), MIN_UID);
+    statsData.pid = provider.ConsumeIntegral<int32_t>();
+    statsData.eventDataName = "name_" + provider.ConsumeRandomLengthString(MAX_FUZZ_STRING_SIZE);
+    statsData.eventDebugInfo = "debug_" + provider.ConsumeRandomLengthString(MAX_FUZZ_STRING_SIZE);
+    int16_t level = provider.ConsumeIntegralInRange<int16_t>(MIN_LEVEL, MAX_LEVEL);
     statsData.eventDataType = static_cast<int32_t>(state);
-    statsData.eventDataExtra = static_cast<int32_t>(context.level);
-    statsData.level = context.level;
-    statsData.time = context.time;
-    statsData.traffic = context.traffic;
-    statsData.deviceId = "device_" + context.text;
+    statsData.eventDataExtra = static_cast<int32_t>(level);
+    statsData.level = level;
+    statsData.time = provider.ConsumeIntegralInRange<int64_t>(MIN_STATS_VALUE, MAX_STATS_VALUE);
+    statsData.traffic = provider.ConsumeIntegralInRange<int64_t>(MIN_STATS_VALUE, MAX_STATS_VALUE);
+    statsData.deviceId = "device_" + provider.ConsumeRandomLengthString(MAX_FUZZ_STRING_SIZE);
     return statsData;
-}
-
-int16_t NormalizeLevel(int16_t level)
-{
-    if (level < 0) {
-        return 0;
-    }
-    return static_cast<int16_t>(level % (MAX_LEVEL + 1));
 }
 
 class BatteryStatsDetectorFuzzer {
 public:
-    BatteryStatsDetectorFuzzer()
+    void Initialize()
     {
         service_ = BatteryStatsService::GetInstance();
         if (service_ != nullptr) {
             service_->OnStart();
-            StatsHelper::SetOnBattery(true);
         }
+        StatsHelper::SetOnBattery(true);
+        DispatchFixedBranches();
     }
 
-    ~BatteryStatsDetectorFuzzer()
+    void Fuzz(FuzzedDataProvider& provider)
     {
-        if (service_ != nullptr) {
-            service_->OnStop();
+        uint8_t callCount = provider.ConsumeIntegralInRange<uint8_t>(MIN_DETECTOR_CALLS, MAX_DETECTOR_CALLS);
+        for (uint8_t index = 0; index < callCount; ++index) {
+            StatsUtils::StatsType type
+                = ALL_DETECTOR_TYPES[provider.ConsumeIntegral<uint8_t>() % ALL_DETECTOR_TYPES.size()];
+            StatsUtils::StatsState state = STATE_SEEDS[provider.ConsumeIntegral<uint8_t>() % STATE_SEEDS.size()];
+            detector_.HandleStatsChangedEvent(BuildStatsData(provider, type, state));
         }
-    }
-
-    void Fuzz(const uint8_t* data, size_t size)
-    {
-        if (data == nullptr || size < MIN_FUZZ_SIZE) {
-            return;
-        }
-
-        size_t offset = 0;
-        uint8_t typeIndex = ReadValue<uint8_t>(data, size, offset, 0);
-        uint8_t stateIndex = ReadValue<uint8_t>(data, size, offset, 1);
-        DetectorContext context;
-        context.level = NormalizeLevel(ReadValue<int16_t>(data, size, offset, 1));
-        context.uid = std::max(ReadValue<int32_t>(data, size, offset, DEFAULT_UID), 0);
-        context.pid = ReadValue<int32_t>(data, size, offset, DEFAULT_PID);
-        context.time = std::max<int64_t>(ReadValue<int64_t>(data, size, offset, 1), 0);
-        context.traffic = std::max<int64_t>(ReadValue<int64_t>(data, size, offset, 1), 0);
-        context.text = MakeFuzzString(data, size, offset);
-
-        auto selectedType = ALL_DETECTOR_TYPES[typeIndex % ALL_DETECTOR_TYPES.size()];
-        auto selectedState = STATE_SEEDS[stateIndex % STATE_SEEDS.size()];
-        FuzzSelectedData(selectedType, selectedState, context);
-        FuzzAllBranches(context);
     }
 
 private:
-    void FuzzSelectedData(StatsUtils::StatsType type, StatsUtils::StatsState state, const DetectorContext& context)
+    void DispatchFixedBranches()
     {
-        auto statsData = BuildStatsData(type, state, context);
-        detector_.HandleStatsChangedEvent(statsData);
-    }
-
-    void FuzzAllBranches(const DetectorContext& context)
-    {
-        for (auto type : ALL_DETECTOR_TYPES) {
-            for (auto state : STATE_SEEDS) {
-                auto statsData = BuildStatsData(type, state, context);
-                detector_.HandleStatsChangedEvent(statsData);
-            }
-        }
-
-        auto screenOn = BuildStatsData(StatsUtils::STATS_TYPE_SCREEN_ON, StatsUtils::STATS_STATE_ACTIVATED,
-            context);
-        detector_.HandleStatsChangedEvent(screenOn);
-        auto brightness = BuildStatsData(StatsUtils::STATS_TYPE_SCREEN_BRIGHTNESS, StatsUtils::STATS_STATE_ACTIVATED,
-            context);
-        detector_.HandleStatsChangedEvent(brightness);
-        FuzzCameraBranches(context);
-    }
-
-    void FuzzCameraBranches(const DetectorContext& context)
-    {
-        auto cameraOn = BuildStatsData(StatsUtils::STATS_TYPE_CAMERA_ON, StatsUtils::STATS_STATE_ACTIVATED,
-            context);
-        detector_.HandleStatsChangedEvent(cameraOn);
-        auto cameraFlash = BuildStatsData(StatsUtils::STATS_TYPE_CAMERA_FLASHLIGHT_ON,
-            StatsUtils::STATS_STATE_ACTIVATED, context);
-        detector_.HandleStatsChangedEvent(cameraFlash);
-        auto cameraOff = BuildStatsData(StatsUtils::STATS_TYPE_CAMERA_ON, StatsUtils::STATS_STATE_DEACTIVATED,
-            context);
-        detector_.HandleStatsChangedEvent(cameraOff);
+        StatsUtils::StatsData fixedData;
+        fixedData.uid = FIXED_UID;
+        fixedData.pid = FIXED_PID;
+        fixedData.level = FIXED_LEVEL;
+        fixedData.eventDataExtra = FIXED_LEVEL;
+        fixedData.eventDataName = "fixed_name";
+        fixedData.eventDebugInfo = "fixed_debug";
+        fixedData.deviceId = "fixed_device";
+        fixedData.type = StatsUtils::STATS_TYPE_SCREEN_ON;
+        fixedData.state = StatsUtils::STATS_STATE_ACTIVATED;
+        detector_.HandleStatsChangedEvent(fixedData);
+        fixedData.type = StatsUtils::STATS_TYPE_SCREEN_BRIGHTNESS;
+        detector_.HandleStatsChangedEvent(fixedData);
+        fixedData.type = StatsUtils::STATS_TYPE_CAMERA_ON;
+        detector_.HandleStatsChangedEvent(fixedData);
+        fixedData.type = StatsUtils::STATS_TYPE_CAMERA_FLASHLIGHT_ON;
+        detector_.HandleStatsChangedEvent(fixedData);
+        fixedData.type = StatsUtils::STATS_TYPE_CAMERA_ON;
+        fixedData.state = StatsUtils::STATS_STATE_DEACTIVATED;
+        detector_.HandleStatsChangedEvent(fixedData);
     }
 
     OHOS::sptr<BatteryStatsService> service_ = nullptr;
     BatteryStatsDetector detector_;
 };
 
-BatteryStatsDetectorFuzzer g_fuzzer;
+BatteryStatsDetectorFuzzer* g_detectorFuzzer = nullptr;
 } // namespace
 
-extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
+extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
-    g_fuzzer.Fuzz(data, size);
+    (void)argc;
+    (void)argv;
+    static BatteryStatsDetectorFuzzer fuzzer;
+    g_detectorFuzzer = &fuzzer;
+    fuzzer.Initialize();
     return 0;
 }
 
+extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
+{
+    FuzzedDataProvider provider(data, size);
+    g_detectorFuzzer->Fuzz(provider);
+    return 0;
+}

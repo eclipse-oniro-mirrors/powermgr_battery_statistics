@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -15,17 +15,20 @@
 
 #include "statsutils_convert_fuzzer.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
+
+#include "fuzzer/FuzzedDataProvider.h"
 
 #include "stats_utils.h"
 
 using namespace OHOS::PowerMgr;
 
 namespace {
-constexpr size_t MIN_FUZZ_SIZE = 1;
+constexpr size_t MAX_NUMBER_TEXT_SIZE = 32;
+constexpr uint8_t STATS_TYPE_MOD_BASE = 32;
 
 const std::vector<StatsUtils::StatsType> CONN_TYPES = {
     StatsUtils::STATS_TYPE_BLUETOOTH_BR_ON,
@@ -67,18 +70,6 @@ const std::vector<StatsUtils::StatsType> DEBUG_TYPES = {
     StatsUtils::STATS_TYPE_DISTRIBUTEDSCHEDULER,
 };
 
-template<typename T>
-T ReadValue(const uint8_t* data, size_t size, size_t& offset, T defaultValue)
-{
-    if (data == nullptr || offset + sizeof(T) > size) {
-        return defaultValue;
-    }
-    T value;
-    std::copy_n(data + offset, sizeof(T), reinterpret_cast<uint8_t*>(&value));
-    offset += sizeof(T);
-    return value;
-}
-
 void ConsumeResult(const std::string& value)
 {
     volatile size_t length = value.length();
@@ -90,7 +81,7 @@ void FuzzConvertStatsType(StatsUtils::StatsType type)
     ConsumeResult(StatsUtils::ConvertStatsType(type));
 }
 
-void FuzzAllKnownTypes()
+void ExerciseAllKnownTypesOnce()
 {
     for (auto type : CONN_TYPES) {
         FuzzConvertStatsType(type);
@@ -104,27 +95,27 @@ void FuzzAllKnownTypes()
     for (auto type : DEBUG_TYPES) {
         FuzzConvertStatsType(type);
     }
-}
-
-void FuzzDefaultBranches(StatsUtils::StatsType type)
-{
-    FuzzConvertStatsType(type);
     FuzzConvertStatsType(StatsUtils::STATS_TYPE_INVALID);
 }
 } // namespace
 
-extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
+extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
-    if (data == nullptr || size < MIN_FUZZ_SIZE) {
-        return 0;
-    }
-
-    size_t offset = 0;
-    int32_t rawType = ReadValue<int32_t>(data, size, offset, static_cast<int32_t>(StatsUtils::STATS_TYPE_INVALID));
-    auto fuzzType = static_cast<StatsUtils::StatsType>(rawType);
-
-    FuzzAllKnownTypes();
-    FuzzDefaultBranches(fuzzType);
+    (void)argc;
+    (void)argv;
+    ExerciseAllKnownTypesOnce();
     return 0;
 }
 
+extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
+{
+    FuzzedDataProvider provider(data, size);
+    uint8_t rawType = provider.ConsumeIntegral<uint8_t>();
+    auto fuzzType = static_cast<StatsUtils::StatsType>(rawType % STATS_TYPE_MOD_BASE);
+    FuzzConvertStatsType(fuzzType);
+
+    std::string numberText = provider.ConsumeRandomLengthString(MAX_NUMBER_TEXT_SIZE);
+    int64_t parsedResult = 0;
+    (void)StatsUtils::ParseStrtollResult(numberText, parsedResult);
+    return 0;
+}

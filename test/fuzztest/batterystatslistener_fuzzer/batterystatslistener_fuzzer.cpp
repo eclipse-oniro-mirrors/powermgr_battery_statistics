@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -15,13 +15,14 @@
 
 #include "batterystatslistener_fuzzer.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
+
+#include "fuzzer/FuzzedDataProvider.h"
 
 #include "battery_stats_listener.h"
 #include "battery_stats_service.h"
@@ -34,10 +35,10 @@ using namespace OHOS::HiviewDFX;
 using namespace OHOS::PowerMgr;
 
 namespace {
-constexpr size_t MIN_FUZZ_SIZE = 1;
 constexpr size_t MAX_FUZZ_STRING_SIZE = 64;
-constexpr int32_t DEFAULT_UID = 1000;
-constexpr int32_t DEFAULT_PID = 2000;
+constexpr size_t MAX_RAW_JSON_SIZE = 64;
+constexpr int16_t MIN_LEVEL = 0;
+constexpr int16_t MAX_LEVEL = 255;
 constexpr int32_t DEFAULT_EVENT_TYPE = 1;
 constexpr int64_t TYPE_MOD_BASE = 8;
 constexpr int64_t LOG_LEVEL_MOD_BASE = 5;
@@ -49,21 +50,21 @@ constexpr int64_t TEMPERATURE_MULTIPLIER = 3;
 constexpr int64_t TEMPERATURE_OFFSET = 20;
 constexpr int64_t VALUE_MULTIPLIER = 4;
 constexpr int64_t INTERVAL_OFFSET = 30;
+constexpr uint8_t MIN_LISTENER_CALLS = 1;
+constexpr uint8_t MAX_LISTENER_CALLS = 8;
+constexpr int32_t FIXED_UID = 1000;
+constexpr int32_t FIXED_PID = 2000;
+constexpr int16_t FIXED_LEVEL = 100;
 
 struct EventContext {
     std::string eventName;
     int32_t state = 0;
     int16_t level = 0;
-    int32_t uid = DEFAULT_UID;
-    int32_t pid = DEFAULT_PID;
+    int32_t uid = 0;
+    int32_t pid = 0;
     std::string fuzzText;
     bool useStringState = false;
     std::string stringState;
-};
-
-struct ListenerInput {
-    uint8_t eventIndex = 0;
-    EventContext context;
 };
 
 const std::vector<std::string> EVENT_NAMES = {
@@ -120,18 +121,6 @@ const std::vector<std::string> NUMERIC_STATE_EVENTS = {
     StatsHiSysEvent::DATA_CONNECTION_STATE,
 };
 
-template<typename T>
-T ReadValue(const uint8_t* data, size_t size, size_t& offset, T defaultValue)
-{
-    if (data == nullptr || offset + sizeof(T) > size) {
-        return defaultValue;
-    }
-    T value;
-    std::copy_n(data + offset, sizeof(T), reinterpret_cast<uint8_t*>(&value));
-    offset += sizeof(T);
-    return value;
-}
-
 std::string EscapeJsonString(const std::string& value)
 {
     std::string escaped;
@@ -169,15 +158,6 @@ std::string EscapeJsonString(const std::string& value)
     return escaped;
 }
 
-std::string MakeFuzzString(const uint8_t* data, size_t size, size_t offset)
-{
-    if (data == nullptr || offset >= size) {
-        return "fuzz_value";
-    }
-    size_t copyLen = std::min(MAX_FUZZ_STRING_SIZE, size - offset);
-    return EscapeJsonString(std::string(reinterpret_cast<const char*>(data + offset), copyLen));
-}
-
 void AppendBaseEventJson(std::ostringstream& json, const EventContext& context)
 {
     json << "{";
@@ -205,8 +185,9 @@ void AppendPowerEventJson(std::ostringstream& json, const EventContext& context)
     json << "\"BRIGHTNESS\":" << context.level << ",";
     json << "\"REASON\":\"reason_" << context.fuzzText << "\",";
     json << "\"NIT\":" << (context.level + 1) << ",";
-    json << "\"RATIO\":" << (static_cast<double>((safeState % RATIO_MOD_BASE + RATIO_MOD_BASE) % RATIO_MOD_BASE) /
-        RATIO_DIVISOR) << ",";
+    json << "\"RATIO\":"
+         << (static_cast<double>((safeState % RATIO_MOD_BASE + RATIO_MOD_BASE) % RATIO_MOD_BASE) / RATIO_DIVISOR)
+         << ",";
     json << "\"LEVEL\":" << context.level << ",";
     json << "\"CHARGER\":" << context.state << ",";
     json << "\"VOLTAGE\":" << (safeState * VOLTAGE_MULTIPLIER + 1) << ",";
@@ -253,49 +234,43 @@ std::shared_ptr<HiSysEventRecord> MakeRecord(const std::string& json)
 
 class BatteryStatsListenerFuzzer {
 public:
-    BatteryStatsListenerFuzzer()
+    void Initialize()
     {
         service_ = BatteryStatsService::GetInstance();
         if (service_ != nullptr) {
             service_->OnStart();
-            StatsHelper::SetOnBattery(true);
         }
+        StatsHelper::SetOnBattery(true);
+        DispatchFixedScenarios();
     }
 
-    ~BatteryStatsListenerFuzzer()
+    void Fuzz(FuzzedDataProvider& provider)
     {
-        if (service_ != nullptr) {
-            service_->OnStop();
+        uint8_t callCount = provider.ConsumeIntegralInRange<uint8_t>(MIN_LISTENER_CALLS, MAX_LISTENER_CALLS);
+        for (uint8_t index = 0; index < callCount; ++index) {
+            EventContext context = ConsumeEventContext(provider);
+            DispatchEvent(context);
+            if (context.eventName == StatsHiSysEvent::GNSS_STATE) {
+                context.useStringState = true;
+                context.stringState = EscapeJsonString(provider.ConsumeRandomLengthString(MAX_FUZZ_STRING_SIZE));
+                DispatchJson(BuildEventJson(context));
+            }
         }
-    }
-
-    void Fuzz(const uint8_t* data, size_t size)
-    {
-        if (data == nullptr || size < MIN_FUZZ_SIZE) {
-            return;
-        }
-
-        ListenerInput input = BuildInput(data, size);
-
-        listener_.OnEvent(nullptr);
-        listener_.OnServiceDied();
-        FuzzInvalidRecords(data, size, input.context.fuzzText);
-        FuzzSelectedEvent(input);
-        FuzzAllEventBranches(input.context);
+        std::string rawJson = provider.ConsumeRandomLengthString(MAX_RAW_JSON_SIZE);
+        DispatchJson(rawJson);
     }
 
 private:
-    ListenerInput BuildInput(const uint8_t* data, size_t size) const
+    EventContext ConsumeEventContext(FuzzedDataProvider& provider)
     {
-        size_t offset = 0;
-        ListenerInput input;
-        input.eventIndex = ReadValue<uint8_t>(data, size, offset, 0);
-        input.context.state = ReadValue<int32_t>(data, size, offset, 1);
-        input.context.level = ReadValue<int16_t>(data, size, offset, 1);
-        input.context.uid = ReadValue<int32_t>(data, size, offset, DEFAULT_UID);
-        input.context.pid = ReadValue<int32_t>(data, size, offset, DEFAULT_PID);
-        input.context.fuzzText = MakeFuzzString(data, size, offset);
-        return input;
+        EventContext context;
+        context.eventName = EVENT_NAMES[provider.ConsumeIntegral<uint8_t>() % EVENT_NAMES.size()];
+        context.state = provider.ConsumeIntegral<int32_t>();
+        context.level = provider.ConsumeIntegralInRange<int16_t>(MIN_LEVEL, MAX_LEVEL);
+        context.uid = provider.ConsumeIntegral<int32_t>();
+        context.pid = provider.ConsumeIntegral<int32_t>();
+        context.fuzzText = EscapeJsonString(provider.ConsumeRandomLengthString(MAX_FUZZ_STRING_SIZE));
+        return context;
     }
 
     void DispatchJson(const std::string& json)
@@ -308,93 +283,74 @@ private:
         DispatchJson(BuildEventJson(context));
     }
 
-    void FuzzInvalidRecords(const uint8_t* data, size_t size, const std::string& fuzzText)
+    void DispatchFixedScenarios()
     {
+        listener_.OnEvent(nullptr);
+        listener_.OnServiceDied();
+
         DispatchJson("");
         DispatchJson("[]");
         DispatchJson("{\"domain_\":\"PowerStats\",\"name_\":\"UNKNOWN_EVENT\",\"STATE\":1}");
-        std::string rawJson(reinterpret_cast<const char*>(data), std::min(size, MAX_FUZZ_STRING_SIZE));
-        DispatchJson(rawJson);
-        DispatchJson("{\"domain_\":\"PowerStats\",\"name_\":\"" + fuzzText + "\",\"STATE\":\"bad\"}");
-    }
+        DispatchJson("{\"domain_\":\"PowerStats\",\"name_\":\"UNKNOWN_EVENT\",\"STATE\":\"bad\"}");
 
-    void FuzzSelectedEvent(const ListenerInput& input)
-    {
-        EventContext eventContext = input.context;
-        eventContext.eventName = EVENT_NAMES[input.eventIndex % EVENT_NAMES.size()];
-        DispatchEvent(eventContext);
-        if (eventContext.eventName == StatsHiSysEvent::GNSS_STATE) {
-            eventContext.useStringState = true;
-            eventContext.stringState = input.context.fuzzText;
-            DispatchJson(BuildEventJson(eventContext));
+        for (const std::string& gnssState : {"start", "stop", "invalid"}) {
+            EventContext gnssContext = BuildFixedContext(StatsHiSysEvent::GNSS_STATE);
+            gnssContext.useStringState = true;
+            gnssContext.stringState = gnssState;
+            DispatchJson(BuildEventJson(gnssContext));
         }
-    }
 
-    void FuzzAllEventBranches(const EventContext& context)
-    {
-        DispatchAllEvents(context);
-        DispatchStateEvents(context);
-        DispatchGnssStringStates(context);
-        DispatchCameraSequence(context);
-    }
-
-    void DispatchAllEvents(const EventContext& context)
-    {
-        for (const auto& eventName : EVENT_NAMES) {
-            EventContext eventContext = context;
-            eventContext.eventName = eventName;
-            DispatchEvent(eventContext);
-        }
-    }
-
-    void DispatchStateEvents(const EventContext& context)
-    {
         for (const auto& eventName : NUMERIC_STATE_EVENTS) {
-            for (int32_t stateSeed : { -1, 0, 1, 2, 3, 4, 5, 6 }) {
-                EventContext eventContext = context;
-                eventContext.eventName = eventName;
-                eventContext.state = stateSeed;
-                DispatchEvent(eventContext);
+            for (int32_t stateSeed : {-1, 0, 1, 2, 3, 4, 5, 6}) {
+                EventContext stateContext = BuildFixedContext(eventName);
+                stateContext.state = stateSeed;
+                DispatchEvent(stateContext);
             }
         }
-    }
 
-    void DispatchGnssStringStates(const EventContext& context)
-    {
-        for (const std::string& gnssState : { "start", "stop", "invalid" }) {
-            EventContext eventContext = context;
-            eventContext.eventName = StatsHiSysEvent::GNSS_STATE;
-            eventContext.useStringState = true;
-            eventContext.stringState = gnssState;
-            DispatchJson(BuildEventJson(eventContext));
-        }
-    }
-
-    void DispatchCameraSequence(const EventContext& context)
-    {
         for (const auto& item : {
-            std::pair<const char*, int32_t>(StatsHiSysEvent::CAMERA_CONNECT, 1),
-            std::pair<const char*, int32_t>(StatsHiSysEvent::FLASHLIGHT_ON, 1),
-            std::pair<const char*, int32_t>(StatsHiSysEvent::FLASHLIGHT_OFF, 0),
-            std::pair<const char*, int32_t>(StatsHiSysEvent::CAMERA_DISCONNECT, 0),
-        }) {
-            EventContext eventContext = context;
-            eventContext.eventName = item.first;
-            eventContext.state = item.second;
-            DispatchEvent(eventContext);
+                 std::pair<const char*, int32_t>(StatsHiSysEvent::CAMERA_CONNECT, 1),
+                 std::pair<const char*, int32_t>(StatsHiSysEvent::FLASHLIGHT_ON, 1),
+                 std::pair<const char*, int32_t>(StatsHiSysEvent::FLASHLIGHT_OFF, 0),
+                 std::pair<const char*, int32_t>(StatsHiSysEvent::CAMERA_DISCONNECT, 0),
+             }) {
+            EventContext cameraContext = BuildFixedContext(item.first);
+            cameraContext.state = item.second;
+            DispatchEvent(cameraContext);
         }
+    }
+
+    EventContext BuildFixedContext(const std::string& eventName)
+    {
+        EventContext context;
+        context.eventName = eventName;
+        context.uid = FIXED_UID;
+        context.pid = FIXED_PID;
+        context.level = FIXED_LEVEL;
+        context.fuzzText = "fixed";
+        return context;
     }
 
     OHOS::sptr<BatteryStatsService> service_ = nullptr;
     BatteryStatsListener listener_;
 };
 
-BatteryStatsListenerFuzzer g_fuzzer;
+BatteryStatsListenerFuzzer* g_listenerFuzzer = nullptr;
 } // namespace
 
-extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
+extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
-    g_fuzzer.Fuzz(data, size);
+    (void)argc;
+    (void)argv;
+    static BatteryStatsListenerFuzzer fuzzer;
+    g_listenerFuzzer = &fuzzer;
+    fuzzer.Initialize();
     return 0;
 }
 
+extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
+{
+    FuzzedDataProvider provider(data, size);
+    g_listenerFuzzer->Fuzz(provider);
+    return 0;
+}
