@@ -18,4 +18,8 @@
 
 #define FUZZ_PROJECT_NAME "cputimereader_fuzzer"
 
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
 #endif // CPUTIMEREADER_FUZZER_H

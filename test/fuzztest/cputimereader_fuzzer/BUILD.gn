@@ -11,8 +11,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-#####################hydra-fuzz###################
-import("//build/config/features.gni")
 import("//build/test.gni")
 import("../../../batterystats.gni")
 
@@ -21,8 +19,7 @@ module_output_path = "battery_statistics/battery_statistics"
 ##############################fuzztest##########################################
 ohos_fuzztest("CpuTimeReaderFuzzTest") {
   module_out_path = module_output_path
-  fuzz_config_file =
-      "${batterystats_root_path}/test/fuzztest/cputimereader_fuzzer"
+  fuzz_config_file = "${batterystats_root_path}/test/fuzztest/cputimereader_fuzzer"
 
   include_dirs = [
     "./",
@@ -58,13 +55,10 @@ ohos_fuzztest("CpuTimeReaderFuzzTest") {
     "safwk:system_ability_fwk",
   ]
 }
+
 ###############################################################################
 group("fuzztest") {
   testonly = true
-  deps = []
-  deps += [
-    # deps file
-    ":CpuTimeReaderFuzzTest",
-  ]
+  deps = [ ":CpuTimeReaderFuzzTest" ]
 }
 ###############################################################################

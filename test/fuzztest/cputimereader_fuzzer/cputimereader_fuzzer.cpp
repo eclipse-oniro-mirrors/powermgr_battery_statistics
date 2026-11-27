@@ -15,66 +15,129 @@
 
 #include "cputimereader_fuzzer.h"
 
-#include <algorithm>
-#include <cstddef>
-#include <cstdint>
-#include <string>
+#include "../battery_fuzz_input.h"
 
-#include "fuzzer/FuzzedDataProvider.h"
-
+#include "battery_stats_core.h"
 #include "battery_stats_service.h"
 #include "cpu_time_reader.h"
-#include "stats_helper.h"
+#include "stats_utils.h"
 
-using namespace OHOS::PowerMgr;
+#include <limits>
+
+namespace OHOS {
+namespace PowerMgr {
 
 namespace {
-constexpr int32_t MIN_UID = 0;
-constexpr uint32_t MAX_CLUSTER_INDEX = 3;
-constexpr uint32_t MAX_SPEED_INDEX = 7;
-constexpr uint8_t MIN_API_ITERATIONS = 1;
-constexpr uint8_t MAX_API_ITERATIONS = 4;
+constexpr size_t MIN_ITEM_COUNT = 1;
+constexpr uint8_t BOOLEAN_MASK = 1;
+constexpr size_t MAX_QUERIES_PER_INPUT = 16;
+constexpr uint32_t MAX_CLUSTER_SELECTOR = 8;
+constexpr uint32_t MAX_SPEED_SELECTOR = 16;
+constexpr uint32_t FIRST_INDEX = 0;
+constexpr uint32_t SECOND_INDEX = 1;
+constexpr uint32_t THIRD_INDEX = 2;
+constexpr uint32_t FOURTH_INDEX = 3;
+constexpr uint32_t UINT32_MAX_EDGE_VALUE = std::numeric_limits<uint32_t>::max();
 
-void InitializeFuzzer()
+uint32_t PickCluster(uint8_t value)
 {
-    auto service = BatteryStatsService::GetInstance();
-    if (service != nullptr) {
-        service->OnStart();
+    static constexpr uint32_t clusters[] = {
+        FIRST_INDEX,
+        SECOND_INDEX,
+        THIRD_INDEX,
+        FOURTH_INDEX,
+        MAX_CLUSTER_SELECTOR,
+        UINT32_MAX_EDGE_VALUE,
+    };
+    return clusters[value % (sizeof(clusters) / sizeof(clusters[0]))];
+}
+
+uint32_t PickSpeed(uint8_t value)
+{
+    static constexpr uint32_t speeds[] = {
+        FIRST_INDEX,
+        SECOND_INDEX,
+        THIRD_INDEX,
+        FOURTH_INDEX,
+        MAX_SPEED_SELECTOR,
+        UINT32_MAX_EDGE_VALUE,
+    };
+    return speeds[value % (sizeof(speeds) / sizeof(speeds[0]))];
+}
+
+class CpuTimeReaderFuzzer {
+public:
+    CpuTimeReaderFuzzer()
+    {
+        service_ = BatteryStatsService::GetInstance();
+        if (service_ != nullptr) {
+            service_->OnStart();
+        }
     }
-    StatsHelper::SetOnBattery(true);
-}
 
-void ConsumePublicApiCall(FuzzedDataProvider& provider)
-{
-    CpuTimeReader reader;
-    int32_t uid = std::max(provider.ConsumeIntegral<int32_t>(), MIN_UID);
-    uint32_t cluster = provider.ConsumeIntegralInRange<uint32_t>(0, MAX_CLUSTER_INDEX);
-    uint32_t speed = provider.ConsumeIntegralInRange<uint32_t>(0, MAX_SPEED_INDEX);
-    StatsHelper::SetOnBattery(provider.ConsumeBool());
+    ~CpuTimeReaderFuzzer()
+    {
+        if (service_ != nullptr) {
+            service_->OnStop();
+        }
+    }
 
-    (void)reader.GetUidCpuActiveTimeMs(uid);
-    (void)reader.GetUidCpuClusterTimeMs(uid, cluster);
-    (void)reader.GetUidCpuFreqTimeMs(uid, cluster, speed);
-    (void)reader.GetUidCpuTimeMs(uid);
-    std::string dumpResult;
-    reader.DumpInfo(dumpResult, uid);
-}
+    void FuzzCpuTimeReader(const uint8_t* data, size_t size)
+    {
+        if (data == nullptr || size == 0) {
+            return;
+        }
+
+        FuzzedDataProvider reader(data, size);
+        CpuTimeReader cpuTimeReader;
+        bool canReadCpuFiles = false;
+        if (service_ != nullptr) {
+            canReadCpuFiles = service_->GetBatteryStatsCore() != nullptr &&
+                service_->GetBatteryStatsParser() != nullptr;
+        }
+        uint8_t operation = reader.ConsumeIntegral<uint8_t>();
+        if (canReadCpuFiles && (operation & BOOLEAN_MASK) != 0) {
+            cpuTimeReader.Init();
+        }
+        if (canReadCpuFiles) {
+            cpuTimeReader.UpdateCpuTime();
+        }
+
+        size_t queryCount = MIN_ITEM_COUNT + (reader.ConsumeIntegral<uint8_t>() % MAX_QUERIES_PER_INPUT);
+        for (size_t queryIndex = 0; queryIndex < queryCount; ++queryIndex) {
+            uint32_t cluster = PickCluster(reader.ConsumeIntegral<uint8_t>());
+            uint32_t speed = PickSpeed(reader.ConsumeIntegral<uint8_t>());
+            cpuTimeReader.GetUidCpuActiveTimeMs(ConsumeOr<int32_t>(reader, StatsUtils::INVALID_VALUE));
+            cpuTimeReader.GetUidCpuClusterTimeMs(ConsumeOr<int32_t>(reader, StatsUtils::INVALID_VALUE), cluster);
+            cpuTimeReader.GetUidCpuFreqTimeMs(ConsumeOr<int32_t>(reader, StatsUtils::INVALID_VALUE), cluster, speed);
+            cpuTimeReader.GetUidCpuTimeMs(ConsumeOr<int32_t>(reader, StatsUtils::INVALID_VALUE));
+
+            std::string dumpResult;
+            cpuTimeReader.DumpInfo(dumpResult, ConsumeOr<int32_t>(reader, StatsUtils::INVALID_VALUE));
+        }
+
+        if (service_ != nullptr) {
+            auto core = service_->GetBatteryStatsCore();
+            if (core != nullptr) {
+                core->Reset();
+            }
+        }
+    }
+
+private:
+    OHOS::sptr<BatteryStatsService> service_ = nullptr;
+};
 } // namespace
-
-extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
-{
-    (void)argc;
-    (void)argv;
-    InitializeFuzzer();
-    return 0;
-}
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    FuzzedDataProvider provider(data, size);
-    uint8_t iterations = provider.ConsumeIntegralInRange<uint8_t>(MIN_API_ITERATIONS, MAX_API_ITERATIONS);
-    for (uint8_t index = 0; index < iterations; ++index) {
-        ConsumePublicApiCall(provider);
+    if (data == nullptr || size == 0) {
+        return 0;
     }
+    static CpuTimeReaderFuzzer fuzzer;
+    fuzzer.FuzzCpuTimeReader(data, size);
     return 0;
 }
+
+} // namespace PowerMgr
+} // namespace OHOS
