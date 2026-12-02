@@ -30,7 +30,7 @@
 - `frameworks/ets/taihe/`：taihe FFI **生成产物**。
 - `services/native/include/`：服务端头文件，关键类 `BatteryStatsService` / `BatteryStatsCore` / `BatteryStatsDetector` / `BatteryStatsListener` / `BatteryStatsParser` / `BatteryStatsSubscriber` / `BatteryStatsDumper` / `CpuTimeReader` + `entities/`（按耗电实体组织的统计模块）。
 - `services/native/src/`：服务端实现。
-- `services/profile/`：平均耗电配置文件（`battery_stats_config.xml` 等）。
+- `services/profile/`：平均耗电配置文件（`power_average.json` 等）。
 - `services/zidl/`：**本仓无独立 zidl 目录，IPC stub/proxy 直接在 `services/native/` 中实现**。
 - `sa_profile/3304.json`：SA 3304 注册配置，`run-on-create: false`，`min_hdi_proxy_version: []`（无 HDI 依赖）。
 - `batterystats.gni`：**无 `declare_args()` 特性开关**，只有 part 检测和路径常量定义。
@@ -43,7 +43,7 @@
 | 任务类型 | 先看哪里 |
 |---|---|
 | 公共 API 变更 | `interfaces/inner_api/include/` 头文件 -> `frameworks/native/` 实现 -> `frameworks/napi/` ArkTS 绑定 -> `*.map` 版本脚本 |
-| IPC 接口变更 | `services/native/include/battery_stats_service.h` + `services/native/src/battery_stats_service.cpp`（**直接手写 stub/proxy，无 `.idl`**）+ `interfaces/inner_api/include/` 中 IPC 码枚举 |
+| IPC 接口变更 | `services/IBatteryStats.idl`（`idl_gen_interface` 生成 stub/proxy，禁止手改生成物）+ `services/native/include/battery_stats_service.h` + `services/native/src/battery_stats_service.cpp` + `interfaces/inner_api/include/` 中 IPC 码枚举 |
 | 耗电统计核心逻辑 | `services/native/include/battery_stats_core.h` + `services/native/src/battery_stats_core.cpp` |
 | 耗电实体（CPU/WiFi/蓝牙等） | `services/native/include/entities/` + `services/native/src/entities/` |
 | 事件订阅 | `services/native/include/battery_stats_subscriber.h` + `services/native/include/battery_stats_listener.h` |
@@ -70,7 +70,7 @@
           ↓
 客户端 SDK
   BatteryStatsClient (frameworks/native)
-    -> IBatteryStatsService proxy (services/native，手写)
+    -> IBatteryStatsService proxy (services/native，IDL 生成)
         ↓ IPC (SystemAbility 3304, 懒启动)
 服务端
   BatteryStatsService (services/native/include/battery_stats_service.h, 继承 SystemAbility)
@@ -82,8 +82,8 @@
     │    ├─ 订阅 wifi (WiFi 活动)
     │    ├─ 订阅 call_manager (通话活动)
     │    └─ 订阅 os_account (账户切换)
-    ├─ BatteryStatsDetector (周期采集，如 CPU 时间)
-    │    └─ CpuTimeReader (读取 /proc/stat 等)
+    ├─ BatteryStatsDetector (事件驱动采集，如 CPU 时间)
+    │    └─ CpuTimeReader (读取 4 个 uid 接口等)
     ├─ BatteryStatsCore (统计核心，累加型快照)
     │    └─ entities/ (按耗电实体组织：CpuEntity / WifiEntity / BluetoothEntity / ...)
     ├─ BatteryStatsParser (解析 services/profile/ 配置)
@@ -100,7 +100,7 @@
 | 任务类型 | 读取 |
 |---|---|
 | 公共 API 新增/修改 | `interfaces/inner_api/include/*.h` + `frameworks/native/` + `frameworks/napi/` + `*.map` 版本脚本 |
-| IPC 接口变更 | `services/native/include/battery_stats_service.h` + `services/native/src/battery_stats_service.cpp` + `interfaces/inner_api/include/` 中 IPC 码（**本项目不使用 `.idl`，直接手写 stub/proxy**） |
+| IPC 接口变更 | `services/IBatteryStats.idl`（`idl_gen_interface` 生成 stub/proxy，禁止手改生成物）+ `services/native/include/battery_stats_service.h` + `services/native/src/battery_stats_service.cpp` + `interfaces/inner_api/include/` 中 IPC 码 |
 | 耗电统计核心逻辑 | `services/native/include/battery_stats_core.h` + `services/native/src/battery_stats_core.cpp` |
 | 耗电实体（CPU/WiFi/蓝牙等）新增/修改 | `services/native/include/entities/` + `services/native/src/entities/` + 在 `BatteryStatsCore` 中注册实体 |
 | 事件订阅 | `services/native/include/battery_stats_subscriber.h` + `services/native/include/battery_stats_listener.h` + 调用下游子系统订阅接口 |
@@ -117,17 +117,29 @@
 | 构建配置 | `bundle.json`（依赖、syscap、rom/ram）+ `batterystats.gni`（part 检测、路径常量）+ 各 `BUILD.gn` |
 | DFX（日志/事件） | `batterystats.yaml`（HiSysEvent 配置）+ grep `HiSysEvent` 调用点 |
 
+### docs/knowledge 文档路由
+
+| 问题 | 先读 |
+|---|---|
+| 业务定位、核心流程与消费方 | [业务背景](docs/knowledge/business-context.md) |
+| 架构分层与构建入口 | [架构设计](docs/knowledge/architecture.md) |
+| 修改代码前的编码约束 | [编码铁律](docs/knowledge/coding-standards.md) |
+| 术语 | [术语表](docs/knowledge/glossary.md) |
+| 核心实体与生命周期 | [业务实体](docs/knowledge/batterystats-Entity.md) |
+| 核心技术机制 | [技术机制](docs/knowledge/batterystats-Technology.md) |
+| 对外API面盘点、API契约、场景用法与变更边界 | [API知识库](docs/api-knowledge/README.md) |
+
 ### Path-based routing
 
 | 修改路径 | 需了解的上下文 |
 |---|---|
 | `interfaces/inner_api/include/` | 所有 C++ 消费者的公共 API，变更需同步 `frameworks/napi/`、`frameworks/ets/taihe/` 两套绑定并检查 `*.map` 版本脚本 |
-| `services/native/include/battery_stats_service.h` | 服务端核心类，所有统计流程的入口，**直接手写 stub/proxy**（无 `.idl`） |
+| `services/native/include/battery_stats_service.h` | 服务端核心类，所有统计流程的入口，继承 IDL 生成的 `BatteryStatsStub`（`services/IBatteryStats.idl` 经 `idl_gen_interface` 生成，禁止手改） |
 | `services/native/include/battery_stats_core.h` | 统计核心，影响所有耗电实体的计算 |
 | `services/native/include/entities/` | 耗电实体组织，新增实体需在此目录新建文件并在 `BatteryStatsCore` 中注册 |
 | `services/native/include/battery_stats_subscriber.h` | 事件订阅入口，订阅哪些下游子系统事件在此决定 |
-| `services/native/include/battery_stats_detector.h` | 周期采集入口，采集频率影响系统负载 |
-| `services/native/include/cpu_time_reader.h` | CPU 时间读取，依赖 `/proc/stat` 等内核接口 |
+| `services/native/include/battery_stats_detector.h` | 事件驱动采集入口，处理子系统事件触发统计更新 |
+| `services/native/include/cpu_time_reader.h` | CPU 时间读取，经 4 个 uid 接口读取进程 CPU 时间 |
 | `services/native/include/battery_stats_parser.h` | 配置文件解析器，schema 变更需评估配置文件兼容性 |
 | `services/profile/` | 平均耗电配置文件，修改直接影响耗电计算结果 |
 | `frameworks/ets/taihe/` | taihe FFI **生成产物**，不要手改 |
@@ -147,8 +159,8 @@
 | BatteryStatsService | 耗电统计服务端入口 | `services/native/include/battery_stats_service.h` |
 | BatteryStatsCore | 统计核心，管理所有耗电实体 | `services/native/include/battery_stats_core.h` |
 | BatteryStatsSubscriber | 事件订阅器，订阅下游子系统事件 | `services/native/include/battery_stats_subscriber.h` |
-| BatteryStatsDetector | 周期采集器 | `services/native/include/battery_stats_detector.h` |
-| CpuTimeReader | CPU 时间读取器，从 `/proc/stat` 读取 | `services/native/include/cpu_time_reader.h` |
+| BatteryStatsDetector | 事件驱动采集器 | `services/native/include/battery_stats_detector.h` |
+| CpuTimeReader | CPU 时间读取器，经 4 个 uid 接口读取 | `services/native/include/cpu_time_reader.h` |
 | entities/ | 耗电实体组织目录（CPU/WiFi/蓝牙等） | `services/native/include/entities/` |
 | AppStatsMah / AppStatsPercent | 应用耗电毫安数/百分比 | `interfaces/inner_api/include/` 对应接口 |
 | PartStatsMah / PartStatsPercent | 硬件耗电毫安数/百分比 | `interfaces/inner_api/include/` 对应接口 |
@@ -169,7 +181,7 @@
 - **发现的约束**（架构不变量、禁止事项、part 检测依赖、跨仓依赖）
 - **是否需要同步修改其他层**：
   - 公共 API 变更 -> 同步 NAPI / taihe 两套绑定 + `*.map` 版本脚本 + IPC 码枚举
-  - `services/native/` IPC 接口变更 -> 同步 stub + proxy（手写）
+  - `services/native/` IPC 接口变更 -> 改 `services/IBatteryStats.idl`，stub/proxy 由 `idl_gen_interface` 一并重生成
   - part 检测变更 -> 同步 `bundle.json` 的 `deps.components`
   - 跨仓依赖调用变更 -> 检查 `battery_manager` / `power_manager` / `display_manager` 等是否受影响
   - `batterystats.yaml` 变更 -> 同步 HiSysEvent 事件定义
@@ -200,8 +212,8 @@
 - **不要直接修改下游子系统接口**：本仓是 `battery_manager` / `power_manager` / `display_manager` / `bluetooth` / `wifi` / `call_manager` / `os_account` 的消费方
 - **不要绕过 `BatteryStatsSubscriber` 直接订阅下游子系统事件**：所有订阅必须经 subscriber 统一管理
 - **不要绕过 `BatteryStatsCore` 直接修改统计字段**：会导致统计数据不一致
-- **不要在 `services/native/` 中只改 stub 不改 proxy**（或反之）：两套必须同步
-- **不要在 `BatteryStatsDetector` 的周期采集回调中执行阻塞 IO 或长耗时操作**：采集频率高，阻塞会导致数据丢失
+- **不要手改 IDL 生成的 stub/proxy**（在 `${target_gen_dir}`，由 `idl_gen_interface` 重生成）；IPC 接口变更应改 `services/IBatteryStats.idl` 源文件
+- **不要在 `BatteryStatsDetector` 的事件处理回调中执行阻塞 IO 或长耗时操作**：事件处理路径对时延敏感，阻塞会导致事件丢失
 - **不要硬编码耗电系数或阈值**：必须用 `services/profile/` 配置文件
 - **不要在 `powermgr` 进程中执行长耗时同步操作**：本进程与 power/battery/thermal/display 共享
 - **不要引入新的生产依赖**而不经过 `bundle.json` 评审
@@ -223,11 +235,11 @@
 
 ### 项目特定陷阱
 
-- **手写 proxy/stub 同步**：本项目不使用 `.idl`，修改接口签名必须同时改 stub（服务端入参解码）和 proxy（客户端出参编码），漏改一侧会导致 IPC 数据错乱
+- **IDL 生成物不可手改**：主接口通过 IDL（`idl_gen_interface`）生成 proxy/stub（生成物在 `${target_gen_dir}`，禁止手改）；接口签名变更改 `services/IBatteryStats.idl` 后由构建重生成 stub/proxy，新增方法只能在 IDL 末尾追加新码值
 - **IPC 码值稳定性**：IPC 码值是 ABI 契约，新增接口必须追加新码值，复用或调整已有码值会让旧客户端调用错误接口
 - **懒启动时序**：SA 3304 `run-on-create: false`，首次调用时才拉起服务，启动期间的事件可能丢失，订阅下游子系统事件需有重放机制
 - **跨子系统事件时序**：`BatteryStatsSubscriber` 订阅多个子系统事件，事件时序不一致会导致统计误差，需有同步点
-- **`/proc/stat` 读取的原子性**：`CpuTimeReader` 读取 `/proc/stat` 非原子，高频读取可能得到不一致快照，需有读取间隔保证
+- **uid 接口读取的原子性**：`CpuTimeReader` 经 4 个 uid 接口读取进程 CPU 时间，高频读取可能得到不一致快照，需有读取间隔保证
 - **耗电实体的注册顺序**：`BatteryStatsCore` 中实体注册顺序影响计算顺序，新增实体需评估注册位置
 - **配置文件的产品差异**：不同产品有不同的 `services/profile/` 配置，修改时需评估对其他产品的影响
 - **`Uid` 与 `Pid` 的转换**：耗电按 `Uid` 统计，但子系统事件可能按 `Pid` 上报，需有转换逻辑

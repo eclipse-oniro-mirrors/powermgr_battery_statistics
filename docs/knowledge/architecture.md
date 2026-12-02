@@ -18,7 +18,7 @@
 
 自上而下四层（源码位置均相对仓根）：
 
-1. **应用接口层**：ArkTS `frameworks/napi/src/battery_stats_module.cpp`（模块名 `batteryStatistics`，5 个查询接口 + `StatsType` 枚举）；taihe FFI 生成产物 `frameworks/ets/taihe/battery_stats/`；C++ inner_api `interfaces/inner_api/include/`（`battery_stats_client.h`、`battery_stats_info.h`、`battery_stats_errors.h`）。
+1. **应用接口层**：ArkTS `frameworks/napi/src/battery_stats_module.cpp`（模块名 `batteryStatistics`，5 个查询接口 + `ConsumptionType` 枚举）；taihe FFI 生成产物 `frameworks/ets/taihe/battery_stats/`；C++ inner_api `interfaces/inner_api/include/`（`battery_stats_client.h`、`battery_stats_info.h`、`battery_stats_errors.h`）。
 2. **客户端 SDK 层**：`BatteryStatsClient`（`DelayedRefSingleton`），`Connect()` 经 samgr `GetSystemAbility(3304)` 取代理并挂 `BatteryStatsDeathRecipient`；连接失败置 `lastError_ = ERR_CONNECTION_FAIL`。
 3. **IPC 层**：`services/IBatteryStats.idl` 定义 10 个方法（`GetBatteryStatsIpc/GetAppStatsMahIpc/GetAppStatsPercentIpc/GetPartStatsMahIpc/GetPartStatsPercentIpc/GetTotalTimeSecondIpc/GetTotalDataBytesIpc/ResetIpc/SetOnBatteryIpc/ShellDumpIpc`，`[ipccode 0]` 起编），`services/BUILD.gn` 的 `idl_gen_interface("batterystats_interface")` 生成 proxy/stub（`*_proxy.cpp`/`*_stub.cpp` 经 `filter_include` 分属 `batterystats_proxy`/`batterystats_stub` 两个 source_set）；`BatteryStatsService` 同时继承 `SystemAbility` 与 `BatteryStatsStub`。注意：AGENTS.md 描述的"手写 stub/proxy"已过时，以 IDL 现状为准。
 4. **服务端层**（SA 3304，进程 `powermgr`）：
