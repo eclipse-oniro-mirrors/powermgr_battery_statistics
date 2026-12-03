@@ -17,7 +17,7 @@ import("../../../batterystats.gni")
 module_output_path = "battery_statistics/battery_statistics"
 
 ##############################fuzztest##########################################
-ohos_fuzztest("DetectorFuzzTest") {
+ohos_fuzztest("BatteryStatsDetectorFuzzTest") {
   module_out_path = module_output_path
   fuzz_config_file =
       "${batterystats_root_path}/test/fuzztest/detector_fuzzer"
@@ -58,5 +58,5 @@ ohos_fuzztest("DetectorFuzzTest") {
 
 group("fuzztest") {
   testonly = true
-  deps = [ ":DetectorFuzzTest" ]
+  deps = [ ":BatteryStatsDetectorFuzzTest" ]
 }
