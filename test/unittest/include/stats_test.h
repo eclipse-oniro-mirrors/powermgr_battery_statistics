@@ -19,7 +19,7 @@
 #include <gtest/gtest.h>
 
 #include "battery_stats_parser.h"
-#include "syspara/parameters.h"
+#include "syspara/parameter.h"
 
 namespace OHOS {
 namespace PowerMgr {
@@ -41,8 +41,9 @@ static std::shared_ptr<BatteryStatsParser> g_statsParser;
 // suspend freezes the VM permanently and corrupts stats measurement windows.
 static bool IsEmulatorDevice()
 {
-    std::string abilist = system::GetParameter("const.product.cpu.abilist", "");
-    return abilist.find("x86_64") != std::string::npos;
+    char abilist[128] = {0};
+    GetParameter("const.product.cpu.abilist", "", abilist, sizeof(abilist));
+    return std::string(abilist).find("x86_64") != std::string::npos;
 }
 
 static void ParserAveragePowerFile()
