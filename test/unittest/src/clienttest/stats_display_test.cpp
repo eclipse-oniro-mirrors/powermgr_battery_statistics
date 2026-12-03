@@ -54,7 +54,14 @@ void StatsDisplayTest::SetUpTestCase()
     ParserAveragePowerFile();
     system("hidumper -s 3302 -a -u");
     auto& pms = PowerMgrClient::GetInstance();
-    pms.SuspendDevice();
+    // On emulator the real service suspends the kernel here and nothing can
+    // resume it: the VM freezes and kills all following cases. Skip the call,
+    // the stats assertions below do not depend on the real screen state.
+    if (StatsTest::IsEmulatorDevice()) {
+        GTEST_LOG_(INFO) << "StatsDisplayTest: emulator detected, skip SuspendDevice in SetUpTestCase";
+    } else {
+        pms.SuspendDevice();
+    }
 }
 
 void StatsDisplayTest::TearDownTestCase()

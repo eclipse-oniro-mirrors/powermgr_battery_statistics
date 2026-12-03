@@ -75,7 +75,15 @@ void StatsServiceDisplayTest::SetUpTestCase()
     }
 
     auto& pms = PowerMgrClient::GetInstance();
-    pms.SuspendDevice();
+    // On emulator the real service suspends the kernel here and nothing can
+    // resume it: the VM freezes mid-measurement-window and fails later cases.
+    // Stats cases below are in-process and drive their own hiSysEvents, the
+    // real screen state does not affect their assertions - skip the call.
+    if (StatsTest::IsEmulatorDevice()) {
+        STATS_HILOGI(LABEL_TEST, "emulator detected, skip SuspendDevice in SetUpTestCase");
+    } else {
+        pms.SuspendDevice();
+    }
 }
 
 void StatsServiceDisplayTest::TearDownTestCase()

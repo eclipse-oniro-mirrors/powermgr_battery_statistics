@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include "battery_stats_parser.h"
+#include "syspara/parameters.h"
 
 namespace OHOS {
 namespace PowerMgr {
@@ -35,6 +36,14 @@ static constexpr double DEVIATION_PERCENT_THRESHOLD = 1;
 static constexpr int64_t TIMER_DURATION_MS = 50;
 static constexpr int32_t DEVIATION_TIMER_THRESHOLD = 5;
 static std::shared_ptr<BatteryStatsParser> g_statsParser;
+
+// x86_64 emulator kernels cannot resume from kernel suspend: any real-service
+// suspend freezes the VM permanently and corrupts stats measurement windows.
+static bool IsEmulatorDevice()
+{
+    std::string abilist = system::GetParameter("const.product.cpu.abilist", "");
+    return abilist.find("x86_64") != std::string::npos;
+}
 
 static void ParserAveragePowerFile()
 {
