@@ -125,7 +125,12 @@
         "//base/powermgr/battery_statistics/test/fuzztest/batterystatslistener_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/batterystatsdetector_fuzzer:fuzztest",
         "//base/powermgr/battery_statistics/test/fuzztest/cputimereaderinternal_fuzzer:fuzztest",
-        "//base/powermgr/battery_statistics/test/fuzztest/statsutils_convert_fuzzer:fuzztest"
+        "//base/powermgr/battery_statistics/test/fuzztest/statsutils_convert_fuzzer:fuzztest",
+        "//base/powermgr/battery_statistics/test/fuzztest/serviceipc_fuzzer:fuzztest",
+        "//base/powermgr/battery_statistics/test/fuzztest/entitypower_fuzzer:fuzztest",
+        "//base/powermgr/battery_statistics/test/fuzztest/parserquery_fuzzer:fuzztest",
+        "//base/powermgr/battery_statistics/test/fuzztest/statsinfo_fuzzer:fuzztest",
+        "//base/powermgr/battery_statistics/test/fuzztest/helpertime_fuzzer:fuzztest"
 
       ]
     }
