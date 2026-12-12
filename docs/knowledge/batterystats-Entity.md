@@ -29,7 +29,7 @@ battery_statistics 模块核心业务实体的完整知识定义，涵盖静态�
 |---|---|
 | 上层依赖 | `BatteryStatsService` 查询出口、NAPI `getBatteryStats` 响应 |
 | 下游影响 | 应用耗电排行 UI、thermal_manager 等系统消费者 |
-| 平级关联 | `ConsumptionType` 与 `GetEntity` 的 switch 映射一一对应；NAPI 侧导出 `StatsType` 枚举供应用传参 |
+| 平级关联 | `ConsumptionType` 与 `GetEntity` 的 switch 映射一一对应；NAPI 侧导出 `ConsumptionType` 枚举供应用传参 |
 
 ### 代码与符号
 | 子维度 | 内容 |
